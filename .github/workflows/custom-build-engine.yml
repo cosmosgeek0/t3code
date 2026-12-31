@@ -1,0 +1,59 @@
+name: Build T3 engine for Apple Silicon
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    env:
+      T3CODE_TELEMETRY_CHANNEL: dev
+      T3CODE_TELEMETRY_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check Apple Silicon runner
+        run: test "$(uname -m)" = arm64
+
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      - name: Build web client and standalone server
+        run: |
+          vp run --filter t3 build
+          node apps/server/scripts/cli.ts build-exe --verbose
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+
+      - name: Build resource monitor
+        run: |
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target aarch64-apple-darwin
+          mkdir -p "$RUNNER_TEMP/monitor/darwin-arm64"
+          cp native/resource-monitor/target/aarch64-apple-darwin/release/t3-resource-monitor "$RUNNER_TEMP/monitor/darwin-arm64/"
+
+      - name: Package and test the standalone archive
+        run: |
+          version="$(jq -er '.version' apps/server/package.json)"
+          node scripts/build-cli-archive.ts --platform mac --arch arm64 --version "$version" \
+            --resource-monitor-dir "$RUNNER_TEMP/monitor" --output-dir release-cli
+          node scripts/smoke-cli-archive.ts --archive release-cli/*.tar.gz --expect-version "$version"
+          shasum -a 256 release-cli/*.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: t3-engine-darwin-arm64-${{ github.sha }}
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
