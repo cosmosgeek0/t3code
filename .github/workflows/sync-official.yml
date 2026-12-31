@@ -1,0 +1,117 @@
+name: Sync official T3
+
+# Keeps this copy in step with the official T3 Code repository.
+#
+#   main   = an exact mirror of official main, refreshed every hour.
+#   custom = the newest official Nightly release plus this repo's own changes.
+#
+# Each new official Nightly lands on custom as one commit named after it.
+# If an official update collides with a change on custom, the run fails and
+# custom is left untouched until the collision is fixed by hand.
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: sync-official
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: pingdotgg/t3code
+  MIRROR_BRANCH: main
+  CUSTOM_BRANCH: custom
+  THIS_WORKFLOW: .github/workflows/sync-official.yml
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the sync token is present
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::The SYNC_TOKEN secret is missing or empty."
+            exit 1
+          fi
+
+      # Official T3 ships its own release, deploy and CI jobs. They must not
+      # run in this copy, so every workflow except this one is kept disabled.
+      - name: Keep official T3's own automated jobs switched off here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+            --jq '.workflows[] | select(.state == "active") | "\(.id)\t\(.path)"' |
+          while IFS=$'\t' read -r id path; do
+            if [ "$path" != "$THIS_WORKFLOW" ]; then
+              echo "Disabling $path"
+              gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$id/disable"
+            fi
+          done
+
+      - name: Mirror official main
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $SYNC_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/merge-upstream" \
+            -d "{\"branch\":\"$MIRROR_BRANCH\"}")
+          echo "HTTP $code: $(jq -r '.message // empty' resp.json 2>/dev/null)"
+          if [ "$code" != "200" ]; then
+            echo "::error::Could not refresh $MIRROR_BRANCH from official T3 (HTTP $code)."
+            exit 1
+          fi
+
+      - name: Bring custom up to the newest official Nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          tag=$(gh api "repos/$UPSTREAM/releases?per_page=30" \
+            --jq '[.[] | select(.draft == false) | select(.tag_name | contains("-nightly."))][0].tag_name // empty')
+          if [ -z "$tag" ]; then
+            echo "::error::Could not find an official Nightly release."
+            exit 1
+          fi
+
+          sha=$(gh api "repos/$UPSTREAM/commits/$tag" --jq '.sha // empty')
+          if [ -z "$sha" ]; then
+            echo "::error::Could not find the commit for $tag."
+            exit 1
+          fi
+          echo "Newest official Nightly: $tag ($sha)"
+
+          body=$(jq -n --arg base "$CUSTOM_BRANCH" --arg head "$sha" \
+            --arg msg "Update to official T3 $tag" \
+            '{base: $base, head: $head, commit_message: $msg}')
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $SYNC_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/merges" \
+            -d "$body")
+          case "$code" in
+            201) echo "Updated $CUSTOM_BRANCH to $tag." ;;
+            204) echo "$CUSTOM_BRANCH already includes $tag." ;;
+            409)
+              echo "::error::$tag collides with a change on $CUSTOM_BRANCH. Nothing was changed. This needs a fix by hand."
+              exit 1
+              ;;
+            *)
+              echo "::error::Updating $CUSTOM_BRANCH failed (HTTP $code): $(jq -r '.message // empty' resp.json 2>/dev/null)"
+              exit 1
+              ;;
+          esac
