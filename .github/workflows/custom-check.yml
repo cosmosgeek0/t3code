@@ -1,0 +1,122 @@
+name: Fast check
+
+# Checks this copy's own changes on free runners: format, lint and types of the
+# packages they touch, and the tests beside them. Official T3's own CI needs
+# paid runners and stays switched off here.
+
+on:
+  push:
+    branches:
+      - "wip/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  T3CODE_TELEMETRY_CHANNEL: dev
+  T3CODE_TELEMETRY_ENABLED: "false"
+
+jobs:
+  check:
+    name: Format, lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHECK_PATHS: >-
+        packages/contracts
+        packages/client-runtime
+        apps/server
+        apps/web
+        apps/mobile
+    steps:
+      # The vendored reference repositories are most of the files and are never built.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - uses: ./.github/actions/setup-ci-deps
+
+      # Prints what the formatter would change, so a fix needs no local copy of it.
+      - name: Format
+        run: |
+          vp fmt --no-error-on-unmatched-pattern $CHECK_PATHS
+          git diff --exit-code
+
+      # Plain `vp check` rejects the Effect rules; this is the build of it that has them.
+      - name: Lint and type check
+        if: ${{ !cancelled() }}
+        run: vp exec effect-tsgo vp check --no-fmt --no-error-on-unmatched-pattern $CHECK_PATHS
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      # The other job saves the same package store.
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+
+      - name: Test speech, contracts and read aloud
+        run: >-
+          vp test run
+          apps/server/src/speech
+          packages/contracts/src
+          packages/client-runtime/src/readAloud
+          packages/client-runtime/src/voice-input
+          apps/mobile/src/features/read-aloud
+          apps/mobile/src/features/settings/ReadAloudSection.test.tsx
+
+      # Every web component must still compile under React Compiler.
+      - name: Test React Compiler coverage of the read-aloud screens
+        run: >-
+          vp test run apps/web/src/reactCompilerCoverage.test.ts
+          -t 'compiles apps/web/src/(components/settings/ReadAloudSettingsSection\.tsx|components/chat/ReadAloudBar\.tsx|speech/readAloud\.ts)$'
+
+      # The settings screen is tested in a real browser.
+      - name: Resolve Playwright version
+        id: playwright_version
+        run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Chromium
+        id: chromium_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
+      - name: Install Chromium
+        if: steps.chromium_cache.outputs.cache-hit != 'true'
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
+
+      - name: Install missing Chromium system dependencies
+        run: |
+          browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          test -n "$browser"
+          if ldd "$browser" | grep '=> not found'; then
+            node apps/web/node_modules/playwright/cli.js install-deps chromium
+          fi
+
+      - name: Test the voice settings screen
+        run: vp test run apps/web/src/components/settings/CloudVoiceConfiguration.browser.test.tsx
