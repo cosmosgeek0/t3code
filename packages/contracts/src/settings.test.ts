@@ -382,7 +382,7 @@ describe("server model preferences", () => {
   });
 });
 
-it.each(["chatgpt", "openai"])(
+it.each(["openai"])(
   "disables retired %s read aloud without resetting other preferences",
   (provider) => {
     const settings = decodeClientSettings({
@@ -403,3 +403,14 @@ it.each(["chatgpt", "openai"])(
     expect(settings.speechCorrectionWord).toBe("correct");
   },
 );
+
+it("keeps ChatGPT read aloud, and tries every Codex account when none was saved", () => {
+  const { account: _, ...savedBeforeAccounts } = DEFAULT_READ_ALOUD_SETTINGS;
+  const { readAloud } = decodeClientSettings({
+    readAloud: { ...savedBeforeAccounts, provider: "chatgpt" },
+  });
+  expect(readAloud).toEqual({ ...DEFAULT_READ_ALOUD_SETTINGS, provider: "chatgpt", account: "" });
+  expect(
+    decodeClientSettings({ readAloud: { ...readAloud, account: "codex_work" } }).readAloud.account,
+  ).toBe("codex_work");
+});

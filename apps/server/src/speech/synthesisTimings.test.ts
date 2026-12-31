@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { alignedWords, mp3Duration, speechLevels } from "./synthesisTimings.ts";
+import { alignedWords, mp3Duration, mp3FrameAt, speechLevels } from "./synthesisTimings.ts";
 
 it("counts MP3 playing time across split chunks and after an ID3 tag", () => {
   // MPEG-1 Layer III at 64 kbps and 44.1 kHz: 208 bytes and 1152 samples per frame.
@@ -11,6 +11,24 @@ it("counts MP3 playing time across split chunks and after an ID3 tag", () => {
   const duration = mp3Duration();
   for (let at = 0; at < bytes.length; at += 7) duration.push(bytes.subarray(at, at + 7));
   expect(duration.seconds).toBeCloseTo((2 * 1152) / 44100, 9);
+});
+
+it("counts AAC playing time, and finds the frame playing at a time, from ADTS headers", () => {
+  // AAC LC at 24 kHz, mono, as ChatGPT sends it: a 7-byte header says the frame is 96 bytes,
+  // and each frame holds 1024 samples. Its audio here looks like MP3 headers, which it is not.
+  const frame = Uint8Array.from(
+    { length: 96 },
+    (_, index) =>
+      [0xff, 0xf1, 0x58, 0x40, 0x0c, 0x1f, 0xfc][index] ?? [0xff, 0xfb, 0x50][index % 3]!,
+  );
+  const bytes = Uint8Array.from([...frame, ...frame, ...frame, ...frame.subarray(0, 40)]);
+  const duration = mp3Duration();
+  // Chunks this small cut every header in two.
+  for (let at = 0; at < bytes.length; at += 5) duration.push(bytes.subarray(at, at + 5));
+  expect(duration.seconds).toBeCloseTo((3 * 1024) / 24000, 9);
+  expect(mp3FrameAt(bytes, 0.05)).toEqual({ offset: 96, seconds: 1024 / 24000 });
+  // The last frame is still arriving.
+  expect(mp3FrameAt(bytes, 0.13)).toBeUndefined();
 });
 
 it("builds words from character alignment that spans chunks", () => {

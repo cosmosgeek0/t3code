@@ -43,6 +43,7 @@ import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import { isEncodableFormat, MAX_SYNTHESIS_BYTES, streamingMp3Encoder } from "./synthesisAudio.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
+import * as ChatGptSpeech from "./ChatGptSpeech.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
 import { removeSpeechFillerWords } from "./fillerWords.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
@@ -164,6 +165,9 @@ const OpenRouterCatalog = Schema.Struct({
 });
 
 const OPENROUTER_DEFAULT_SYNTHESIS_MODEL = "qwen/qwen-audio-3.0-tts-flash";
+const CHATGPT_SPEECH_MODEL = "chatgpt-read-aloud";
+/** Every read-aloud provider that is reached over the network. */
+type HostedSynthesisProvider = Exclude<SpeechSynthesisProvider, "local">;
 
 function synthesisErrorReason(status: number): SpeechSynthesisError["reason"] {
   return status === 401 || status === 403
@@ -176,7 +180,7 @@ function synthesisErrorReason(status: number): SpeechSynthesisError["reason"] {
 type SynthesisBackend = {
   catalog: Omit<SpeechSynthesisCatalog, "models" | "error">;
   models: Effect.Effect<
-    { models: SpeechSynthesisCatalog["models"] },
+    Pick<SpeechSynthesisCatalog, "models" | "accounts" | "error">,
     SpeechSynthesisError | ServerSettingsError
   >;
   request: (
@@ -203,10 +207,12 @@ type SynthesisBackend = {
 /**
  * MP3 audio, the words of the request text that the audio so far speaks, or the mono PCM that
  * MP3 was encoded from, starting `startSeconds` into the stream, for timing words it lacks.
+ * ChatGPT sends AAC instead, after the name of the Codex account that speaks it.
  */
 export type SpeechSynthesisPart =
   | Uint8Array
   | { readonly words: ReadonlyArray<SpeechSynthesisWord> }
+  | { readonly account: string }
   | {
       readonly pcm: Int16Array;
       readonly rate: number;
@@ -283,11 +289,11 @@ export class CloudSpeech extends Context.Service<
   CloudSpeech,
   {
     readonly synthesisModels: (
-      provider: CloudSpeechSynthesisProvider,
+      provider: HostedSynthesisProvider,
     ) => Effect.Effect<SpeechSynthesisCatalog, SpeechSynthesisError | ServerSettingsError>;
     /** MP3 that streams through as the provider produces it, with word timings where it has them. */
     readonly stream: (
-      provider: CloudSpeechSynthesisProvider,
+      provider: HostedSynthesisProvider,
       request: SpeechSynthesisRequest,
     ) => Stream.Stream<SpeechSynthesisPart, SpeechSynthesisError | ServerSettingsError>;
     readonly configured: (
@@ -338,6 +344,7 @@ export const layer = Layer.effect(
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
           Effect.provideService(HttpClient.TracerPropagationEnabled, false),
         );
+    const chatGpt = yield* ChatGptSpeech.make({ settings: settings.getSettings, execute });
     const fetchCatalog = Effect.fn("CloudSpeech.catalog")(function* () {
       const unavailable = () =>
         new CloudSpeechError({ provider: "openrouter", reason: "unavailable" });
@@ -597,14 +604,48 @@ export const layer = Layer.effect(
             })),
           ),
       },
-    } satisfies Record<CloudSpeechSynthesisProvider, SynthesisBackend>;
+      chatgpt: {
+        catalog: {
+          defaultModel: CHATGPT_SPEECH_MODEL,
+          apiKeyProvider: null,
+          supportsModelSelection: false,
+          // ChatGPT speaks in the voice chosen in the account and ignores one sent to it.
+          supportsVoiceSelection: false,
+          speedAppliedByProvider: false,
+        },
+        models: chatGpt.accounts().pipe(
+          Effect.map((accounts) =>
+            accounts.some((account) => account.signedIn)
+              ? {
+                  accounts,
+                  models: [{ id: CHATGPT_SPEECH_MODEL, name: "ChatGPT read aloud", voices: [] }],
+                }
+              : {
+                  accounts,
+                  models: [],
+                  error: new SpeechSynthesisError({ provider: "chatgpt", reason: "signed-out" })
+                    .message,
+                },
+          ),
+        ),
+        request: (input) =>
+          Effect.succeed(
+            HttpClientRequest.post("https://chatgpt.com/backend-api/read-aloud/synthesize").pipe(
+              HttpClientRequest.bodyJsonUnsafe({ text: input.text }),
+            ),
+          ),
+        // A refused sign-in never gets here: the next Codex account is tried instead.
+        errorReason: (status) => (status === 429 ? "rate-limit" : "unavailable"),
+      },
+    } satisfies Record<HostedSynthesisProvider, SynthesisBackend>;
     const synthesisModels = Effect.fn("CloudSpeech.synthesisCatalog")(function* (
-      provider: CloudSpeechSynthesisProvider,
+      provider: HostedSynthesisProvider,
     ) {
-      const backend = synthesisBackends[provider];
+      const backend: SynthesisBackend = synthesisBackends[provider];
       return yield* backend.models.pipe(
-        Effect.map(({ models }) => ({
+        Effect.map(({ models, ...listed }) => ({
           ...backend.catalog,
+          ...listed,
           defaultModel:
             provider === "openrouter" &&
             models.some((model) => model.id === OPENROUTER_DEFAULT_SYNTHESIS_MODEL)
@@ -619,26 +660,41 @@ export const layer = Layer.effect(
       );
     });
     const synthesizePiece = Effect.fn("CloudSpeech.synthesizePiece")(
-      function* (provider: CloudSpeechSynthesisProvider, input: SpeechSynthesisRequest) {
+      function* (
+        provider: HostedSynthesisProvider,
+        input: SpeechSynthesisRequest,
+        refused: Set<string>,
+      ) {
         const unavailable = (cause?: unknown) =>
           isSynthesisError(cause)
             ? cause
             : new SpeechSynthesisError({ provider, reason: "unavailable", cause });
-        const source = (yield* credentials)[provider];
         const backend: SynthesisBackend = synthesisBackends[provider];
-        const synthesisRequest = yield* backend.request(input);
-        // Resolved per piece and after building, which may fetch a catalog, so the key sent is
-        // never older than the vault's state at send time.
-        const key = yield* resolveKey(
-          source,
-          (reason, cause) => new SpeechSynthesisError({ provider, reason, cause }),
-        );
-        const current = (yield* credentials)[provider];
-        if (!current || !source || !sameCredential(source, current))
-          return yield* new SpeechSynthesisError({ provider, reason: "key-changed" });
-        const response = yield* execute(synthesisRequest.pipe(authorize(provider, key))).pipe(
-          Effect.mapError(unavailable),
-        );
+        let response: HttpClientResponse.HttpClientResponse;
+        let account: string | undefined;
+        if (provider === "chatgpt") {
+          // No API key: ChatGPT speaks with a Codex sign-in, and the reply says whose.
+          ({ response, account } = yield* chatGpt.send(
+            yield* backend.request(input),
+            input.account,
+            refused,
+          ));
+        } else {
+          const source = (yield* credentials)[provider];
+          const synthesisRequest = yield* backend.request(input);
+          // Resolved per piece and after building, which may fetch a catalog, so the key sent is
+          // never older than the vault's state at send time.
+          const key = yield* resolveKey(
+            source,
+            (reason, cause) => new SpeechSynthesisError({ provider, reason, cause }),
+          );
+          const current = (yield* credentials)[provider];
+          if (!current || !source || !sameCredential(source, current))
+            return yield* new SpeechSynthesisError({ provider, reason: "key-changed" });
+          response = yield* execute(synthesisRequest.pipe(authorize(provider, key))).pipe(
+            Effect.mapError(unavailable),
+          );
+        }
         if (response.status < 200 || response.status >= 300)
           return yield* new SpeechSynthesisError({
             provider,
@@ -722,6 +778,11 @@ export const layer = Layer.effect(
             duration: SYNTHESIS_STALL_TIMEOUT,
             orElse: () => Stream.fail(unavailable()),
           }),
+          // Named before its audio, so a reader learns who speaks before hearing it.
+          (audio) =>
+            account === undefined
+              ? audio
+              : Stream.concat(Stream.fromIterable<SpeechSynthesisPart>([{ account }]), audio),
         );
       },
       (effect, provider) =>
@@ -735,9 +796,11 @@ export const layer = Layer.effect(
     );
     // Pieces play back to back as one stream; each is requested once the last one ends. A piece's
     // words move to its place in the request text and to where its audio starts.
-    const stream = (provider: CloudSpeechSynthesisProvider, request: SpeechSynthesisRequest) =>
+    const stream = (provider: HostedSynthesisProvider, request: SpeechSynthesisRequest) =>
       Stream.suspend(() => {
         let elapsed = 0;
+        // The Codex accounts ChatGPT refused during this reading, which its later pieces skip.
+        const refused = new Set<string>();
         return Stream.fromIterable(
           splitReadAloudSpans(request.text, CLOUD_SYNTHESIS_TEXT_LIMIT),
         ).pipe(
@@ -745,7 +808,7 @@ export const layer = Layer.effect(
           // requested while this one plays.
           Stream.mapEffect(
             (span) =>
-              synthesizePiece(provider, { ...request, text: span.text }).pipe(
+              synthesizePiece(provider, { ...request, text: span.text }, refused).pipe(
                 Effect.map((parts) => ({ span, parts })),
               ),
             { concurrency: 2 },
@@ -760,6 +823,7 @@ export const layer = Layer.effect(
                     duration.push(part);
                     return part;
                   }
+                  if ("account" in part) return part;
                   if ("pcm" in part)
                     return {
                       ...part,

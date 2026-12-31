@@ -130,6 +130,7 @@ const makeSpeechSynthesisStreams = (
       read: () => Effect.undefined,
       timings: () => Effect.succeed({ words: [], done: true }),
       cancel: () => Effect.void,
+      describe: () => Effect.undefined,
       ...overrides,
     }),
   );
@@ -311,6 +312,50 @@ effectIt.effect.each([false, true])(
         expect(synthesisModels).not.toHaveBeenCalled();
       }
     }).pipe(Effect.scoped),
+);
+
+effectIt.effect("names the Codex account ChatGPT speaks with, and offers it no word timing", () =>
+  Effect.gen(function* () {
+    const start = vi.fn<SpeechSynthesisStreams.SpeechSynthesisStreams["Service"]["start"]>(() =>
+      Effect.succeed("stream-token"),
+    );
+    const { handler, dispose } = HttpRouter.toWebHandler(
+      makeVoiceRoutes({
+        auth: principal(AuthOrchestrationOperateScope),
+        // The model that times other providers' words cannot time ChatGPT's encoded audio.
+        local: { wordTiming: Effect.succeed({ state: "downloadable" as const, size: 205 }) },
+        streams: {
+          start,
+          describe: () => Effect.succeed({ contentType: "audio/aac", account: "Work" }),
+        },
+      }).pipe(Layer.provide(HttpServer.layerServices), Layer.provide(NodeServices.layer)),
+      { disableLogger: true },
+    );
+    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+    const context = yield* Layer.build(NodeServices.layer);
+    const payload = { text: "Hello.", model: "", voice: "", speed: 1, language: "auto" };
+    const response = yield* Effect.promise(() =>
+      handler(
+        new Request("http://localhost/api/voice/synthesis/chatgpt/stream", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...payload, account: "work" }),
+        }),
+        context,
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(yield* Effect.promise(() => response.json())).toEqual({
+      token: "stream-token",
+      account: "Work",
+    });
+    expect(start).toHaveBeenCalledWith("chatgpt", { ...payload, account: "work" });
+    const catalog = yield* Effect.promise(() =>
+      handler(new Request("http://localhost/api/voice/synthesis/chatgpt/models"), context),
+    );
+    expect(catalog.status).toBe(200);
+    expect(yield* Effect.promise(() => catalog.json())).not.toHaveProperty("wordTimingModel");
+  }).pipe(Effect.scoped),
 );
 
 effectIt.live("transcribes chunked audio longer than five minutes", () =>

@@ -214,7 +214,8 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
                       failEnvironmentInternal("internal_error", error),
                   }),
                 );
-          return yield* withWordTiming(catalog);
+          // ChatGPT's audio arrives encoded, which the word timing model cannot time.
+          return args.params.provider === "chatgpt" ? catalog : yield* withWordTiming(catalog);
         }),
       )
       .handle(
@@ -230,7 +231,8 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
               ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
             }),
           );
-          return { token };
+          const account = (yield* synthesisStreams.describe(token))?.account;
+          return account === undefined ? { token } : { token, account };
         }),
       )
       .handle(

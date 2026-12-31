@@ -405,3 +405,49 @@ it.effect.each([
     );
   }),
 );
+
+it.effect("serves ChatGPT's AAC as AAC, timed by its frames, and names the account", () =>
+  Effect.gen(function* () {
+    const source = yield* Queue.unbounded<
+      CloudSpeech.SpeechSynthesisPart,
+      SpeechSynthesisError | Cause.Done
+    >();
+    // One ADTS frame of AAC LC at 24 kHz, mono: 1024 samples in 96 bytes.
+    const frame = Uint8Array.from(
+      { length: 96 },
+      (_, index) => [0xff, 0xf1, 0x58, 0x40, 0x0c, 0x1f, 0xfc][index] ?? 0,
+    );
+    yield* Effect.gen(function* () {
+      const streams = yield* SpeechSynthesisStreams.SpeechSynthesisStreams;
+      yield* Queue.offerAll(source, [{ account: "Work" }, frame.subarray(0, 1), frame.subarray(1)]);
+      // Nothing can time a word of encoded audio, so one picked mid-sentence plays at once,
+      // from its lead-in, rather than being held until synthesis ends.
+      const token = yield* streams.start("chatgpt", { ...request, from: 5 });
+      expect(yield* streams.describe(token)).toEqual({ contentType: "audio/aac", account: "Work" });
+      yield* Queue.offerAll(source, [{ account: "Personal" }, frame]);
+      yield* Queue.end(source);
+      expect(yield* audio(yield* streams.read(token))).toEqual([...frame, ...frame]);
+      // Players ask for timings while they play, so they hear of the account that took over.
+      expect(yield* streams.timings(token, 0)).toEqual({
+        words: [],
+        done: true,
+        durationSeconds: (2 * 1024) / 24000,
+        account: "Personal",
+      });
+      // Players that cannot seek open the audio again at a frame.
+      expect(yield* audio(yield* streams.read(token, 0.05))).toEqual([...frame]);
+      expect(yield* streams.describe("unknown")).toBeUndefined();
+    }).pipe(Effect.provide(withSource(Stream.fromQueue(source))));
+  }),
+);
+
+it.effect("serves other providers' audio as MP3, with no account", () =>
+  Effect.gen(function* () {
+    const streams = yield* SpeechSynthesisStreams.SpeechSynthesisStreams;
+    const token = yield* streams.start("xai", request);
+    expect(yield* streams.describe(token)).toEqual({
+      contentType: "audio/mpeg",
+      account: undefined,
+    });
+  }).pipe(Effect.provide(withSource(Stream.make(Uint8Array.of(0xff, 0xfb, 0x50, 0))))),
+);

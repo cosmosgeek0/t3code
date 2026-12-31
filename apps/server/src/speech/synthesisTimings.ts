@@ -29,12 +29,30 @@ export function speechLevels(
 const MPEG1_LAYER3_KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 const MPEG2_LAYER3_KBPS = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 const MPEG1_RATES = [44100, 48000, 32000];
+// By ADTS sampling frequency index. Each of a frame's raw data blocks holds 1024 samples.
+const ADTS_RATES = [
+  96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+];
+const ADTS_HEADER_BYTES = 7;
 
-/** Layer III frame length and duration at `at`, or undefined when no frame header starts there. */
+/**
+ * Layer III or ADTS AAC frame length and duration at `at`, or undefined when no frame header
+ * starts there.
+ */
 function frameAt(bytes: Uint8Array, at: number) {
   const [sync, flags, info] = [bytes[at], bytes[at + 1], bytes[at + 2]];
   if (sync !== 0xff || flags === undefined || info === undefined || (flags & 0xe0) !== 0xe0)
     return undefined;
+  // ADTS has four more sync bits and layer 0, which no MPEG audio layer uses.
+  if ((flags & 0xf6) === 0xf0) {
+    const rate = ADTS_RATES[(info >> 2) & 15];
+    if (rate === undefined) return undefined;
+    // The length lies past the bytes callers check for, so a cut header waits for the rest.
+    if (at + ADTS_HEADER_BYTES > bytes.length) return { length: ADTS_HEADER_BYTES, seconds: 0 };
+    const length = ((bytes[at + 3]! & 3) << 11) | (bytes[at + 4]! << 3) | (bytes[at + 5]! >> 5);
+    if (length < ADTS_HEADER_BYTES) return undefined;
+    return { length, seconds: (1024 * ((bytes[at + 6]! & 3) + 1)) / rate };
+  }
   const version = (flags >> 3) & 3;
   if (version === 1 || ((flags >> 1) & 3) !== 1) return undefined;
   const mpeg1 = version === 3;
@@ -50,8 +68,8 @@ function frameAt(bytes: Uint8Array, at: number) {
 }
 
 /**
- * The frame of an MP3 stream that plays at `seconds`: its byte offset and when it starts, or
- * undefined until `bytes` reach it. Audio cut there decodes from a frame boundary.
+ * The frame of an MP3 or ADTS AAC stream that plays at `seconds`: its byte offset and when it
+ * starts, or undefined until `bytes` reach it. Audio cut there decodes from a frame boundary.
  */
 export function mp3FrameAt(bytes: Uint8Array, seconds: number) {
   // An ID3v2 tag holds metadata, not audio; its size is four 7-bit bytes.
@@ -75,8 +93,8 @@ export function mp3FrameAt(bytes: Uint8Array, seconds: number) {
 }
 
 /**
- * Counts the playing time of an MP3 stream from its frame headers as chunks arrive. Word timings
- * of later synthesis pieces start where the earlier pieces' audio ends.
+ * Counts the playing time of an MP3 or ADTS AAC stream from its frame headers as chunks arrive.
+ * Word timings of later synthesis pieces start where the earlier pieces' audio ends.
  */
 export function mp3Duration() {
   let carry = new Uint8Array(0);

@@ -6,16 +6,20 @@ import { CloudSpeechProvider } from "./speech.ts";
 /** Hosted read-aloud APIs. OpenAI is left out: its speech models shut down on 6 January 2027. */
 export const CloudSpeechSynthesisProvider = Schema.Literals(["xai", "openrouter", "elevenlabs"]);
 export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;
-/** `local` runs a downloaded model on the selected environment; the rest are hosted APIs. */
+/**
+ * `local` runs a downloaded model on the selected environment, and `chatgpt` speaks through
+ * ChatGPT with a Codex sign-in found there instead of an API key; the rest are hosted APIs.
+ */
 export const SpeechSynthesisProvider = Schema.Union([
   CloudSpeechSynthesisProvider,
-  Schema.Literal("local"),
+  Schema.Literals(["local", "chatgpt"]),
 ]);
 export type SpeechSynthesisProvider = typeof SpeechSynthesisProvider.Type;
 export const READ_ALOUD_LABELS = {
   off: "Off",
   system: "System voices",
   local: "Local model",
+  chatgpt: "ChatGPT",
   xai: "Grok TTS",
   openrouter: "OpenRouter",
   elevenlabs: "ElevenLabs",
@@ -33,14 +37,18 @@ export const ReadAloudSettings = Schema.Struct({
     "elevenlabs",
   ]).pipe(
     Schema.decodeTo(
-      Schema.Literals(["off", "system", "local", "xai", "openrouter", "elevenlabs"]),
+      Schema.Literals(["off", "system", "local", "chatgpt", "xai", "openrouter", "elevenlabs"]),
       SchemaTransformation.transform({
-        decode: (value) => (value === "chatgpt" || value === "openai" ? ("off" as const) : value),
+        decode: (value) => (value === "openai" ? ("off" as const) : value),
         encode: (value) => value,
       }),
     ),
   ),
   environmentId: Schema.NullOr(EnvironmentId),
+  /** The Codex provider instance `chatgpt` speaks with; empty tries each signed-in one in order. */
+  account: Schema.String.check(Schema.isMaxLength(64)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
   model: Schema.String.check(Schema.isMaxLength(160)),
   voice: Schema.String.check(Schema.isMaxLength(160)),
   speed: Schema.Number.check(Schema.isBetween({ minimum: 0.7, maximum: 1.5 })),
@@ -54,6 +62,7 @@ export const READ_ALOUD_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 export const DEFAULT_READ_ALOUD_SETTINGS: ReadAloudSettings = {
   provider: "off",
   environmentId: null,
+  account: "",
   model: "",
   voice: "",
   speed: 1,
@@ -66,7 +75,10 @@ export const ReadAloudPreference = ReadAloudSettings.pipe(
 );
 /** The environment splits longer text for providers with smaller input limits. */
 export const SPEECH_SYNTHESIS_MAX_TEXT = 32_000;
-/** Serves a started synthesis as one MP3 stream that native players read while it is produced. */
+/**
+ * Serves a started synthesis as one stream of MP3, or of AAC from ChatGPT, that native players
+ * read while it is produced.
+ */
 export const SPEECH_SYNTHESIS_AUDIO_PATH = "/api/voice/synthesis/audio";
 export const SpeechSynthesisRequest = Schema.Struct({
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(SPEECH_SYNTHESIS_MAX_TEXT)),
@@ -79,10 +91,18 @@ export const SpeechSynthesisRequest = Schema.Struct({
    * voice picking up mid-sentence reads in context; its audio and timings are dropped.
    */
   from: Schema.optionalKey(NonNegativeInt),
+  /** The Codex provider instance `chatgpt` tries first; absent or empty leaves the order as it is. */
+  account: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
 });
 export type SpeechSynthesisRequest = typeof SpeechSynthesisRequest.Type;
-/** Single-purpose credential for `SPEECH_SYNTHESIS_AUDIO_PATH`, so media elements need no headers. */
-export const SpeechSynthesisStream = Schema.Struct({ token: Schema.String });
+/**
+ * `token` is the single-purpose credential for `SPEECH_SYNTHESIS_AUDIO_PATH`, so media elements
+ * need no headers. `account` names the Codex account that speaks, for clients to show.
+ */
+export const SpeechSynthesisStream = Schema.Struct({
+  token: Schema.String,
+  account: Schema.optionalKey(Schema.String),
+});
 /**
  * Where a provider's word timings come from: `provider` timestamps from its API, `boundary`
  * events from a platform voice, or an `estimated` spread of the text over the audio.
@@ -121,6 +141,8 @@ export const SpeechSynthesisTimings = Schema.Struct({
   levels: Schema.optionalKey(Schema.Array(SpeechSynthesisLevel)),
   done: Schema.Boolean,
   durationSeconds: Schema.optionalKey(Schema.Finite),
+  /** The Codex account that speaks by now, which changes when ChatGPT refuses one mid-speech. */
+  account: Schema.optionalKey(Schema.String),
 });
 export type SpeechSynthesisTimings = typeof SpeechSynthesisTimings.Type;
 /** A reply's formulas as TeX, each set as a block (`display`) or inline, to be read as words. */
@@ -168,6 +190,12 @@ export const SpeechSynthesisCatalog = Schema.Struct({
    * `WORD_TIMING_MODEL_ID` is downloaded like a local model.
    */
   wordTimingModel: Schema.optionalKey(SpeechSynthesisModelInstall),
+  /** The Codex accounts `chatgpt` can speak with, in the order it tries them. */
+  accounts: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ id: Schema.String, name: Schema.String, signedIn: Schema.Boolean }),
+    ),
+  ),
   error: Schema.optionalKey(Schema.String),
   models: Schema.Array(
     Schema.Struct({
@@ -217,6 +245,7 @@ export class SpeechSynthesisError extends Schema.TaggedError<SpeechSynthesisErro
       "unavailable",
       "model-unavailable",
       "missing-model",
+      "signed-out",
     ]),
   },
   { httpApiStatus: 422 },
@@ -238,6 +267,8 @@ export class SpeechSynthesisError extends Schema.TaggedError<SpeechSynthesisErro
         return `Choose an available ${name} speech model in Settings → Voice.`;
       case "missing-model":
         return "Download a local speech model in Settings → Voice.";
+      case "signed-out":
+        return `Sign in to Codex with ChatGPT on the selected environment. ${name} read aloud speaks with that sign-in.`;
       case "unavailable":
         return `${name} could not generate speech. Try again later.`;
     }

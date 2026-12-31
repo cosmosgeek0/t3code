@@ -60,6 +60,8 @@ function joined(chunks: ReadonlyArray<Uint8Array>) {
 }
 
 type Job = {
+  /** The media type of the audio in `chunks`. */
+  readonly contentType: string;
   readonly chunks: Uint8Array[];
   readonly words: SpeechSynthesisWord[];
   readonly levels: SpeechSynthesisLevel[];
@@ -74,6 +76,8 @@ type Job = {
   }>;
   fiber?: Fiber.Fiber<void>;
   alignment?: Fiber.Fiber<void>;
+  /** The Codex account that speaks, for providers that sign in through one. */
+  account?: string;
   failed: boolean;
   readers: number;
   everRead: boolean;
@@ -107,6 +111,12 @@ export class SpeechSynthesisStreams extends Context.Service<
     ) => Effect.Effect<SpeechSynthesisTimings>;
     /** Ends a reading its player stopped, without waiting for its requests to close. */
     readonly cancel: (token: string) => Effect.Effect<void>;
+    /** The media type of a started synthesis' audio and the account that speaks it, if any. */
+    readonly describe: (
+      token: string,
+    ) => Effect.Effect<
+      { readonly contentType: string; readonly account: string | undefined } | undefined
+    >;
   }
 >()("t3/speech/synthesisStreams/SpeechSynthesisStreams") {}
 
@@ -147,7 +157,11 @@ const make = Effect.gen(function* () {
       SpeechSynthesisError | ServerSettingsError
     > = provider === "local" ? local.stream(request) : cloud.stream(provider, request);
     const first = yield* Deferred.make<void, SpeechSynthesisError | ServerSettingsError>();
+    // ChatGPT's audio is AAC that arrives already encoded; every other provider's ends up MP3.
+    // Nothing can time its words, so it is never held back for the timing of one picked.
+    const encoded = provider === "chatgpt";
     const job: Job = {
+      contentType: encoded ? "audio/aac" : "audio/mpeg",
       chunks: [],
       words: [],
       levels: [],
@@ -205,7 +219,9 @@ const make = Effect.gen(function* () {
     // held until that word is timed, then released from the frame it starts in, with the
     // earlier words dropped and later ones shifted to the released audio's clock.
     const from =
-      request.from !== undefined && request.from < request.text.length ? request.from : 0;
+      !encoded && request.from !== undefined && request.from < request.text.length
+        ? request.from
+        : 0;
     const lead =
       from > 0
         ? {
@@ -305,6 +321,12 @@ const make = Effect.gen(function* () {
     job.fiber = yield* source.pipe(
       Stream.runForEach((part) => {
         if ("pcm" in part) return addLevels(part).pipe(Effect.andThen(Queue.offer(pcm, part)));
+        if ("account" in part) {
+          const { account } = part;
+          return Effect.sync(() => {
+            job.account = account;
+          });
+        }
         if (!(part instanceof Uint8Array)) return addWords(part.words);
         return addChunk(part);
       }),
@@ -427,10 +449,17 @@ const make = Effect.gen(function* () {
       ...(levelsAfter === undefined ? {} : { levels: job.levels.slice(levelsAfter) }),
       done: timed,
       ...(timed && !job.failed ? { durationSeconds: job.duration.seconds } : {}),
+      ...(job.account === undefined ? {} : { account: job.account }),
     };
   });
 
-  return SpeechSynthesisStreams.of({ start, read, timings, cancel });
+  const describe = (token: string) =>
+    Effect.sync(() => {
+      const job = jobs.get(token);
+      return job && { contentType: job.contentType, account: job.account };
+    });
+
+  return SpeechSynthesisStreams.of({ start, read, timings, cancel, describe });
 });
 
 export const layer = Layer.effect(SpeechSynthesisStreams, make);
@@ -454,9 +483,10 @@ export const speechSynthesisAudioRouteLayer = Layer.unwrap(
           Option.getOrUndefined,
         );
         const audio = Option.isSome(token) ? yield* streams.read(token.value, at) : undefined;
-        if (!audio) return HttpServerResponse.empty({ status: 404 });
+        const speech = Option.isSome(token) ? yield* streams.describe(token.value) : undefined;
+        if (!audio || !speech) return HttpServerResponse.empty({ status: 404 });
         return HttpServerResponse.stream(audio, {
-          contentType: "audio/mpeg",
+          contentType: speech.contentType,
           // no-transform keeps compression and proxies from buffering the live stream.
           headers: { "cache-control": "no-store, no-transform" },
         });
