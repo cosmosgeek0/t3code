@@ -129,6 +129,14 @@ describe("startSpeechSynthesis", () => {
     }),
   );
 
+  it.effect("names the account that speaks, for a provider that signs in through one", () =>
+    Effect.gen(function* () {
+      expect(
+        (yield* start(Response.json({ token: "stream-token", account: "Work" }))).account,
+      ).toBe("Work");
+    }),
+  );
+
   it.effect("fails with the environment's speech error instead of a fetch failure", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(

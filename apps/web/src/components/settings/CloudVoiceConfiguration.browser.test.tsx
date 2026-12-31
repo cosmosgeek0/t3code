@@ -277,6 +277,63 @@ it("confirms a read-aloud provider in its key dialog, after the key lookup", asy
   }
 });
 
+it("enables ChatGPT without a key and says which Codex account speaks", async () => {
+  const previous = getClientSettings().readAloud;
+  await updateClientSettings({ readAloud: DEFAULT_READ_ALOUD_SETTINGS });
+  try {
+    await withVoicePanel(
+      (url) =>
+        url.pathname === "/api/voice/synthesis/chatgpt/models"
+          ? Promise.resolve(
+              Response.json({
+                ...EMPTY_SPEECH_SYNTHESIS_CATALOG,
+                defaultModel: "chatgpt-read-aloud",
+                accounts: [
+                  { id: "work", name: "Work", signedIn: false },
+                  { id: "personal", name: "Personal", signedIn: true },
+                ],
+                models: [{ id: "chatgpt-read-aloud", name: "ChatGPT read aloud", voices: [] }],
+              }),
+            )
+          : null,
+      async (screen) => {
+        const provider = screen.getByRole("combobox", { name: "Read-aloud provider" });
+        await provider.click();
+        await page.getByRole("option", { name: "ChatGPT via Laptop" }).click();
+        // It speaks with a Codex sign-in, so no key dialog stands in the way.
+        await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+        await expect.element(provider).toHaveTextContent("ChatGPT via Laptop");
+        const account = screen.getByRole("combobox", { name: "Read-aloud Codex account" });
+        await expect.element(account).toHaveTextContent("Auto");
+        await expect.element(screen.getByText("Using Personal.")).toBeVisible();
+        // ChatGPT has one model and speaks in the account's own voice.
+        await expect
+          .element(screen.getByRole("combobox", { name: "Read-aloud model" }))
+          .not.toBeInTheDocument();
+        await expect.element(screen.getByLabelText("Read-aloud voice")).not.toBeInTheDocument();
+        await expect
+          .element(screen.getByRole("combobox", { name: "Read-aloud speed" }))
+          .toBeVisible();
+        await expect.element(screen.getByRole("button", { name: "Play preview" })).toBeVisible();
+        // Choosing an account that is signed out says who speaks instead.
+        await account.click();
+        await page.getByRole("option", { name: "Work (signed out)" }).click();
+        await expect.element(account).toHaveTextContent("Work");
+        await expect
+          .element(screen.getByText("Work cannot be used right now. Using Personal instead."))
+          .toBeVisible();
+        expect(getClientSettings().readAloud).toMatchObject({
+          provider: "chatgpt",
+          environmentId: id,
+          account: "work",
+        });
+      },
+    );
+  } finally {
+    await updateClientSettings({ readAloud: previous });
+  }
+});
+
 it("shows a catalog transport failure instead of empty model controls", async () => {
   const previous = getClientSettings().readAloud;
   await updateClientSettings({

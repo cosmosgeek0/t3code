@@ -94,6 +94,8 @@ export type SpeechPlayback = {
   setSpeed?: (speed: number) => void;
   /** Reports how loud what plays is, from 0 to 1, while it plays; returns the unsubscribe. */
   levels?: (listener: (level: number) => void) => () => void;
+  /** Reports the account that speaks, now and when another takes over; returns the unsubscribe. */
+  account?: (listener: (account: string) => void) => () => void;
 };
 
 // Voices that have reported a word, so their later speech is spoken in one piece.
@@ -253,6 +255,8 @@ export function createTimedWords(input: {
   ) => Promise<SpeechSynthesisTimings>;
   readonly clock: () => PlaybackClock;
   readonly levels?: boolean;
+  /** Told the account that speaks, with each answer that names one. */
+  readonly onAccount?: (account: string) => void;
 }) {
   const loading = new AbortController();
   const listeners = new Set<(word: SpokenWord | null) => void>();
@@ -296,6 +300,7 @@ export function createTimedWords(input: {
       );
       received.push(...timings.words);
       levels.push(...(timings.levels ?? []));
+      if (timings.account !== undefined) input.onAccount?.(timings.account);
       words = received;
       if (timings.done && words.length === 0 && timings.durationSeconds) {
         words = estimateWordTimings(input.text, timings.durationSeconds);
@@ -411,7 +416,7 @@ export function createEnvironmentReadAloud(options: {
     ) => {
       const { prepared, provider, model, catalog } = await resolveModel(settings, signal);
       signal.throwIfAborted();
-      const { url, token } = await options.run(
+      const { url, token, account } = await options.run(
         startSpeechSynthesis(prepared, provider, {
           text,
           model,
@@ -419,6 +424,7 @@ export function createEnvironmentReadAloud(options: {
           speed: settings.speed,
           language: settings.language,
           ...(from === undefined ? {} : { from }),
+          ...(settings.account ? { account: settings.account } : {}),
         }),
         signal,
       );
@@ -430,8 +436,19 @@ export function createEnvironmentReadAloud(options: {
       signal.addEventListener("abort", cancel, { once: true });
       // Audio a provider already sped up plays at 1×; later speed changes are relative to it.
       const synthesizedSpeed = speechSpeedAppliedByProvider(catalog, model) ? settings.speed : 1;
+      // Another account takes over when ChatGPT refuses this one before the speech is all made.
+      let speaker = account;
+      const speakerListeners = new Set<(account: string) => void>();
       return {
         url,
+        /** Reports the account that speaks, now and when another takes over. */
+        account: (listener: (account: string) => void) => {
+          if (speaker !== undefined) listener(speaker);
+          speakerListeners.add(listener);
+          return () => {
+            speakerListeners.delete(listener);
+          };
+        },
         rate: (speed: number) => speed / synthesizedSpeed,
         /** The audio from `seconds` on, for players that cannot seek a stream of unknown length. */
         urlAt: (seconds: number) => {
@@ -447,6 +464,11 @@ export function createEnvironmentReadAloud(options: {
               options.run(getSpeechSynthesisTimings(prepared, token, after, levelsAfter), loading),
             clock,
             levels,
+            onAccount: (next) => {
+              if (next === speaker) return;
+              speaker = next;
+              for (const listener of speakerListeners) listener(next);
+            },
           }),
       };
     },
@@ -475,6 +497,8 @@ export type ReadAloudState = {
   readonly id: string | null;
   readonly status: "idle" | "loading" | "playing" | "paused" | "error";
   readonly error?: string;
+  /** The account that speaks what plays, so a reader sees when it is not the one chosen. */
+  readonly account?: string;
 };
 
 /**
@@ -555,6 +579,9 @@ export function createReadAloudController(
   // Separate from `state` so a new word re-renders only the message being read.
   let highlight: ReadAloudHighlight | null = null;
   let unfollow: (() => void) | null = null;
+  // The account that speaks the chunk being played, for a provider that signs in through one.
+  let spokenBy: string | undefined;
+  let unaccount: (() => void) | null = null;
   const highlightListeners = new Set<() => void>();
   const publishHighlight = (next: ReadAloudHighlight | null) => {
     if (next === highlight) return;
@@ -578,6 +605,8 @@ export function createReadAloudController(
     stopLevels();
     unfollow?.();
     unfollow = null;
+    unaccount?.();
+    unaccount = null;
     publishHighlight(null);
   };
   // What `start` reads, so a jump within the same reply reads it again with the same settings.
@@ -703,6 +732,14 @@ export function createReadAloudController(
               word && readAloudPosition(speech, chunk.start + word.start, chunk.start + word.end);
             publishHighlight(position ? { id, ...position } : null);
           });
+        spokenBy = undefined;
+        unaccount =
+          next.account?.((account) => {
+            spokenBy = account;
+            // Shown at once when another account takes over what already plays.
+            if (state.id === id && state.account !== undefined && state.account !== account)
+              publish({ ...state, account });
+          }) ?? null;
         if (levelListeners.size) followLevels();
         // Playback can fail while the platform is still activating its audio session.
         void next.finished.catch(() => {});
@@ -719,7 +756,11 @@ export function createReadAloudController(
             if (active !== owner) return;
           } else break;
         } while (active === owner);
-        publish({ id, status: "playing" });
+        publish({
+          id,
+          status: "playing",
+          ...(spokenBy === undefined ? {} : { account: spokenBy }),
+        });
         const following = chunks[index + 1];
         if (
           bufferedSize &&

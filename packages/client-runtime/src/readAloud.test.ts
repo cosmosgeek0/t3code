@@ -695,6 +695,51 @@ it("follows the environment's word timings on the audio clock and estimates them
   }
 });
 
+it("names the account that speaks a reply, and at once the one that takes over", async () => {
+  const started = deferred<void>();
+  const finished = deferred<void>();
+  let takeOver: (account: string) => void = () => {};
+  const unsubscribe = vi.fn();
+  const controller = createReadAloudController(async () => ({
+    play: async () => started.resolve(),
+    pause: () => {},
+    stop: () => {},
+    finished: finished.promise,
+    account: (listener) => {
+      listener("Work");
+      takeOver = listener;
+      return unsubscribe;
+    },
+  }));
+  const run = controller.start("1", "Read this.", {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "system",
+  });
+  await started.promise;
+  await vi.waitFor(() =>
+    expect(controller.getSnapshot()).toEqual({ id: "1", status: "playing", account: "Work" }),
+  );
+  takeOver("Personal");
+  expect(controller.getSnapshot()).toEqual({ id: "1", status: "playing", account: "Personal" });
+  controller.pause();
+  expect(controller.getSnapshot()).toEqual({ id: "1", status: "paused", account: "Personal" });
+  finished.resolve();
+  await run;
+  expect(controller.getSnapshot()).toEqual({ id: null, status: "idle" });
+  expect(unsubscribe).toHaveBeenCalledOnce();
+
+  // The environment names the account with its timings, which players ask for while they play.
+  const accounts: string[] = [];
+  const timed = createTimedWords({
+    text: "one",
+    load: async () => ({ words: [], done: true, durationSeconds: 1, account: "Personal" }),
+    clock: () => ({ seconds: 0, rate: 1, playing: false }),
+    onAccount: (account) => accounts.push(account),
+  });
+  await vi.waitFor(() => expect(accounts).toEqual(["Personal"]));
+  timed.stop();
+});
+
 it("toggles a reply's reading: read, cancel while speech is made, stop, and resume", async () => {
   let made = deferred<void>();
   const play = vi.fn(async () => {});

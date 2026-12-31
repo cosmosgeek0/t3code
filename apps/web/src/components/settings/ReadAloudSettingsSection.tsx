@@ -568,6 +568,11 @@ function LocalSpeechModelBrowser({
   );
 }
 
+/** Stands for no chosen Codex account in the picker; no provider instance id can hold a colon. */
+const ANY_ACCOUNT = ":any";
+/** The providers reached through an environment, in the order the picker lists them. */
+const HOSTED_PROVIDERS = [...CloudSpeechSynthesisProvider.literals, "chatgpt"] as const;
+
 /** The device's read-aloud choice, which a project or checkout scope can't change. */
 function DeviceSelectionLock({ children }: { children: ReactNode }) {
   const { reason } = useSettingsControlLock({ devicePreference: true });
@@ -670,10 +675,17 @@ export function ReadAloudSettingsSection() {
           name: modelEntry?.voiceNames?.[voice] ?? voice,
         }));
   const source = remote ? `${settings.provider}:${settings.environmentId}` : settings.provider;
+  // ChatGPT speaks with a Codex sign-in, so it has no key, model or voice to manage.
   const cloudProvider =
-    remote && settings.provider !== "local"
+    remote && settings.provider !== "local" && settings.provider !== "chatgpt"
       ? (settings.provider as CloudSpeechSynthesisProvider)
       : null;
+  const accounts = settings.provider === "chatgpt" ? catalog.accounts : undefined;
+  const chosenAccount = accounts?.find((account) => account.id === settings.account);
+  // What plays says who speaks it; until then it is the chosen account, or the first signed in.
+  const speakingAccount =
+    state.account ??
+    (chosenAccount?.signedIn ? chosenAccount : accounts?.find((account) => account.signedIn))?.name;
   const [keys, refreshKeys] = useCloudRead(cloudProvider ? prepared : null, getCloudSpeechKeys);
   const keyMissing =
     cloudProvider !== null &&
@@ -719,9 +731,9 @@ export function ReadAloudSettingsSection() {
                         (entry) => entry.environmentId === rest.join(":"),
                       );
                       if (!environment) return;
-                      if (provider === "local")
+                      if (provider === "local" || provider === "chatgpt")
                         change({
-                          provider: "local",
+                          provider,
                           environmentId: environment.environmentId,
                           model: "",
                           voice: "",
@@ -822,7 +834,7 @@ export function ReadAloudSettingsSection() {
                             Cloud via <Var>{environment.label}</Var>
                           </T>
                         </SelectGroupLabel>
-                        {CloudSpeechSynthesisProvider.literals.map((provider) => (
+                        {HOSTED_PROVIDERS.map((provider) => (
                           <SelectItem
                             key={provider}
                             value={`${provider}:${environment.environmentId}`}
@@ -905,6 +917,50 @@ export function ReadAloudSettingsSection() {
               refreshing={catalogState.version !== catalogVersion}
               onSelect={(id) => change({ model: id, voice: "" })}
               onChanged={refreshCatalog}
+            />
+          )}
+          {accounts && (
+            <SettingsRow
+              title={gt`Codex account`}
+              devicePreference
+              description={
+                <>
+                  {gt`ChatGPT reads with a Codex account’s ChatGPT sign-in, in the voice chosen in that account.`}{" "}
+                  <span className={speakingAccount ? undefined : "text-destructive"}>
+                    {speakingAccount === undefined
+                      ? gt`No Codex account here is signed in with ChatGPT.`
+                      : chosenAccount && chosenAccount.name !== speakingAccount
+                        ? gt`${{ chosen: chosenAccount.name }} cannot be used right now. Using ${{ account: speakingAccount }} instead.`
+                        : gt`Using ${{ account: speakingAccount }}.`}
+                  </span>
+                </>
+              }
+              control={
+                <Select
+                  value={chosenAccount?.id ?? ANY_ACCOUNT}
+                  // Signing in to Codex happens elsewhere, so each look asks again who is signed in.
+                  onOpenChange={(open) => {
+                    if (open) refreshCatalog();
+                  }}
+                  onValueChange={(value) => {
+                    if (value) change({ account: value === ANY_ACCOUNT ? "" : value });
+                  }}
+                >
+                  <SelectTrigger size="sm" aria-label={gt`Read-aloud Codex account`}>
+                    <SelectValue>{chosenAccount?.name ?? gt`Auto`}</SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    <SelectItem value={ANY_ACCOUNT}>{gt`Auto`}</SelectItem>
+                    {accounts.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.signedIn
+                          ? account.name
+                          : gt`${{ account: account.name }} (signed out)`}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              }
             />
           )}
           {cloudProvider && catalog.supportsModelSelection && catalog.models.length > 0 && (

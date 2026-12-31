@@ -71,6 +71,12 @@ export function ReadAloudBar() {
                   ? gt`Paused`
                   : gt`Reading aloud`}
             </span>
+            {/* Always named, so a reader notices when it is not the account that was chosen. */}
+            {state.account && (
+              <span className="min-w-0 truncate py-1 text-muted-foreground [text-box:trim-both_cap_alphabetic]">
+                {state.account}
+              </span>
+            )}
           </ComposerBanner.Content>
           <ComposerBanner.Actions className="flex-nowrap">
             {away ? (

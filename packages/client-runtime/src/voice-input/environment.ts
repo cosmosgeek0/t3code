@@ -512,7 +512,10 @@ const speechSynthesisAudioUrl = (endpoint: string, token: string) => {
   return url.toString();
 };
 
-/** Starts synthesis and resolves, once audio exists, with the URL of its live MP3 stream and its token. */
+/**
+ * Starts synthesis and resolves, once audio exists, with the URL of its live audio stream, its
+ * token, and the account that speaks it when the provider signs in through one.
+ */
 export const startSpeechSynthesis = (
   prepared: PreparedConnection,
   provider: SpeechSynthesisProvider,
@@ -535,7 +538,11 @@ export const startSpeechSynthesis = (
         ? error.cause
         : error,
     ),
-    Effect.map(({ token }) => ({ url: speechSynthesisAudioUrl(endpoint, token), token })),
+    Effect.map(({ token, account }) => ({
+      url: speechSynthesisAudioUrl(endpoint, token),
+      token,
+      account,
+    })),
   );
 };
 

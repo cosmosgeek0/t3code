@@ -173,6 +173,7 @@ export const readAloudController = createReadAloudController(
         audio.load();
       },
       finished,
+      account: speech.account,
       words: (listener) => timedWords().subscribe(listener),
       seek: (at) => {
         const seconds = timed?.secondsAt(at);
