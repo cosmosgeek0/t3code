@@ -345,6 +345,12 @@ export function startAppServices(): AppRouter {
     immediate: true,
   });
   startTelemetry();
+  // This interface is a folder outside T3, which a T3 update leaves stale. Long after startup,
+  // it looks whether it still matches and fetches the build that does.
+  setTimeout(
+    () => void import("./interfaceUpdate").then((module) => module.matchInterfaceToApp()),
+    10_000,
+  );
   startClientErrorReporting();
   startEnvironmentThemeRepaint();
   startThemeBackground();
