@@ -1,4 +1,5 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isElectron } from "./env";
 import { APP_VERSION } from "./branding";
 import {
   type LocalHost,
@@ -88,9 +89,23 @@ async function reading() {
   return status === "loading" || status === "playing" || status === "paused";
 }
 
+// Opt in by installing the private backup utility separately. Only the desktop
+// window that owns the updater lock starts it. No preferences enter the bundle.
+async function startInstalledSettingsBackup(host: LocalHost) {
+  const path = `${host.home}/.agents/t3-settings/settings.py`;
+  if (!(await programExists(host, path))) return;
+  await startProgram(
+    host,
+    { threadId: ThreadId.make("private-settings-backup"), terminalId: "private-settings-backup" },
+    path,
+    { T3_PRIVATE_PREFERENCES: "watch" },
+  );
+}
+
 /** Keeps this interface matching the T3 it runs in, and ready for the T3 that comes next. */
 export function matchInterfaceToApp() {
   let runner = false;
+  let checkedBackup = false;
   let hasUpdater: boolean | undefined;
   let started: { readonly version: string; readonly at: number; count: number } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -113,6 +128,12 @@ export function matchInterfaceToApp() {
     // An interface that came without its updater says nothing and holds no update.
     hasUpdater ??= await programExists(host, `${host.home}/${UPDATER}`);
     if (!hasUpdater) return LOOK_EVERY_MS * 20;
+    if (runner && isElectron && !checkedBackup) {
+      checkedBackup = true;
+      void startInstalledSettingsBackup(host).catch(() => {
+        console.warn("Could not start the optional settings backup.");
+      });
+    }
     const pending = await pendingUpdate();
     const status = pending === null && host.version === APP_VERSION ? null : await told();
     const plan = interfaceUpdatePlan({
