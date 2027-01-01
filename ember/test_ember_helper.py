@@ -157,9 +157,9 @@ class EmberTest(unittest.TestCase):
         status, headers, audio = self.call("/speak", {"text": "Read this sample.", "voice": "reader"})
         self.assertEqual((status, audio), (200, AAC))
         self.assertEqual(headers["Content-Type"], "audio/aac")
-        self.assertEqual(headers["X-Ember-Account"], "Codex")
+        self.assertEqual((headers["X-Ember-Account"], headers["X-Ember-Account-Id"]), ("Codex", "codex"))
         self.assertEqual(headers["Access-Control-Allow-Origin"], ORIGIN)
-        self.assertIn("X-Ember-Account", headers["Access-Control-Expose-Headers"])
+        self.assertEqual(headers["Access-Control-Expose-Headers"], "X-Ember-Account, X-Ember-Account-Id")
         (call,) = self.fake.calls
         self.assertEqual(call["path"], "/backend-api/read-aloud/synthesize")
         self.assertEqual(call["headers"]["Authorization"], "Bearer native-token")
@@ -309,8 +309,10 @@ class EmberTest(unittest.TestCase):
         # The later pieces of the same reading no longer try the refused account.
         self.assertEqual(self.speak(instances=instances, account="work", reading="one"), (200, "Personal", AAC))
         self.assertEqual(self.sent()[3:], ["personal-token"])
-        # Another reading asks it again.
-        self.speak(instances=instances, account="work", reading="two")
+        # Another reading asks it again, and says by id as well which account spoke in its place.
+        body = {"text": "Read this sample.", "instances": instances, "account": "work", "reading": "two"}
+        _, headers, _ = self.call("/speak", body)
+        self.assertEqual((headers["X-Ember-Account"], headers["X-Ember-Account-Id"]), ("Personal", "personal"))
         self.assertEqual(self.sent()[4:], ["work-token", "work-token", "personal-token"])
 
     def test_asks_for_a_codex_sign_in_once_chatgpt_refused_every_account(self):

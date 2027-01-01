@@ -232,7 +232,7 @@ def ask_chatgpt(text, login):
 
 
 def speak(text, preferred, instances, refused, environment, home):
-    """Speaks with the chosen account, else with each other one in order; names the one used.
+    """Speaks with the chosen account, else with each other one in order; returns the one used.
 
     A sign-in ChatGPT refuses is read once more, as Codex may have renewed it meanwhile. `refused`
     holds the accounts already passed over, so the later pieces of one reading skip them.
@@ -250,7 +250,7 @@ def speak(text, preferred, instances, refused, environment, home):
             if status != 401:
                 if response is None:
                     raise SpeechError("rate-limit" if status == 429 else "unavailable")
-                return response, account["name"]
+                return response, account
         refused.add(account["id"])
     raise SpeechError("signed-out")
 
@@ -421,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
     def speak(self, text, account, instances, refused):
         ember = self.ember
         try:
-            response, name = speak(text, account, instances, refused, ember.environment, ember.home)
+            response, used = speak(text, account, instances, refused, ember.environment, ember.home)
         except SpeechError as error:
             return self.fail(409 if error.reason == "signed-out" else 502, error.reason)
         with response:
@@ -433,8 +433,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(502, "unavailable")
             self.send_response(200)
             self.cors()
-            self.send_header("Access-Control-Expose-Headers", "X-Ember-Account")
-            self.send_header("X-Ember-Account", urllib.parse.quote(name, safe=""))
+            # Which account spoke, as it may not be the one asked for.
+            self.send_header("Access-Control-Expose-Headers", "X-Ember-Account, X-Ember-Account-Id")
+            self.send_header("X-Ember-Account", urllib.parse.quote(used["name"], safe=""))
+            self.send_header("X-Ember-Account-Id", urllib.parse.quote(used["id"], safe=""))
             self.send_header("Content-Type", response.headers.get("Content-Type") or "audio/aac")
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
