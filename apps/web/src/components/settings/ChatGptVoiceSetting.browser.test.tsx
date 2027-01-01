@@ -46,8 +46,9 @@ it("keeps a ChatGPT choice in this interface's own storage, on top of a system v
     // Its helper is started through T3 on this Mac; with no T3 to start it, a reading ends
     // at once with a plain message.
     await screen.getByRole("button", { name: "Play preview" }).click();
+    // Said under Preview, and by the account row when it cannot list the accounts either.
     await expect
-      .element(screen.getByText("ChatGPT read aloud needs T3 Code running on this Mac."))
+      .element(screen.getByText("ChatGPT read aloud needs T3 Code running on this Mac.").first())
       .toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Play preview" })).toBeVisible();
     // Any other provider replaces it.
