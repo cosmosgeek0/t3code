@@ -81,35 +81,46 @@ passing. Read the fix's commit message on `BRANCH` to know what it is for.
 
 ## 1. Set up
 
+Your shell is zsh. A variable followed by a colon needs braces there: write `${VERSION}:`, never
+`$VERSION:`. The GitHub command `gh` is not installed; the functions below take its place.
+
+Put the facts and the functions into one file, which holds no sign-in, only where it is:
+
 ```sh
 mkdir -p repair && cd repair          # inside this chat's folder
+cat >env.sh <<'END'
 TOKEN_FILE="$HOME/.t3/userdata/secrets/source-control-Z2l0aHVi-dG9rZW5z-Z2l0aHViLmNvbQ.bin"
 REPO=...      # from your task, for example cosmosgeek0/t3code
 BRANCH=...    # from your task
 VERSION=...   # from your task
-API=https://api.github.com/repos/$REPO
+API="https://api.github.com/repos/${REPO}"
+WORK="wip/fit-${VERSION}"
 
 # GitHub's API, with the sign-in read inside the command.
 api() { curl -fsS -H "Authorization: Bearer $(tr -d '\n' <"$TOKEN_FILE")" \
   -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$@"; }
-# git with the sign-in for one command, never stored.
+# git with the sign-in for one command, never stored: gitp push ...
 gitp() { git -c credential.helper= -c "http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' \
   "$(tr -d '\n' <"$TOKEN_FILE")" | base64 | tr -d '\n')" "$@"; }
 # The log of one job. GitHub answers with a signed address; the sign-in is not sent there.
-joblog() { curl -fsS "$(api -o /dev/null -w '%{redirect_url}' "$API/actions/jobs/$1/logs")"; }
+joblog() { curl -fsS "$(api -o /dev/null -w '%{redirect_url}' "${API}/actions/jobs/$1/logs")"; }
+# git as the repository's owner, with no hooks: me merge ..., me commit ...
 me() { git -c user.name=COSMOSGEEK -c user.email=cosmosgeek@proton.me -c core.hooksPath=/dev/null "$@"; }
+END
+. ./env.sh
 
 git clone -q --filter=blob:none --no-checkout --single-branch --branch "$BRANCH" \
-  "https://github.com/$REPO.git" repo
+  "https://github.com/${REPO}.git" repo
 cd repo
 git sparse-checkout set --no-cone '/*' '!/.repos/'
 git checkout -q "$BRANCH"
 git fetch -q --filter=blob:none --no-tags https://github.com/pingdotgg/t3code.git \
-  "refs/tags/v$VERSION:refs/tags/v$VERSION"
+  "refs/tags/v${VERSION}:refs/tags/v${VERSION}"
 ```
 
-The clone takes about half a minute and half a gigabyte. Shell functions do not survive from
-one command to the next in your tool, so define them again in each command that uses them.
+The clone takes about half a minute and half a gigabyte. Functions and variables do not survive
+from one command to the next in your tool, so begin every later command with the full paths:
+`cd /path/to/this/chat/repair/repo && . ../env.sh`.
 
 ## 2. Find out what does not fit
 
@@ -138,7 +149,7 @@ git log --first-parent --grep='^Update to official T3 v' -1 --format=%s
 ## 3. Case A: bring the official version in
 
 ```sh
-me git merge --no-ff --no-commit "v$VERSION^{commit}"
+me merge --no-ff --no-commit "v${VERSION}^{commit}"
 git status --short | grep -E '^(UU|AA|DU|UD|AU|UA)'    # the files that collide
 ```
 
@@ -154,7 +165,7 @@ wrote it, and our hook or carried fix on top of it.
 
 ```sh
 git add -A
-me git commit -q -m "Update to official T3 v$VERSION" -m "Collisions resolved: <file>: <what official changed, how ours was kept>"
+me commit -q -m "Update to official T3 v${VERSION}" -m "Collisions resolved: <file>: <what official changed, how ours was kept>"
 python3 -I ember/hooks.py check        # must say the touch points are as listed
 ```
 
@@ -170,7 +181,7 @@ when the place it sits in has moved or the call it makes has to change, and keep
 line. Each fix is its own commit:
 
 ```sh
-me git commit -q -am "Fit <what of ours> to official $VERSION: <what changed there>"
+me commit -q -am "Fit <what of ours> to official ${VERSION}: <what changed there>"
 python3 -I ember/hooks.py check
 ```
 
@@ -182,8 +193,7 @@ table in this guide in the same commit.
 Nothing can be built on the Mac. Push to a work branch, never to `BRANCH` yet:
 
 ```sh
-WORK=wip/fit-$VERSION
-gitp push -q origin "HEAD:refs/heads/$WORK"
+gitp push -q origin "HEAD:refs/heads/${WORK}"     # WORK is wip/fit-VERSION, from env.sh
 SHA=$(git rev-parse HEAD)
 ```
 
@@ -199,7 +209,7 @@ for run in json.load(sys.stdin)["workflow_runs"]:
 Ask again every minute until `status` is `completed`. It takes about three minutes. If
 `conclusion` is not `success`, read the failing job's log as in step 2, fix, commit, push again.
 
-When the check is green, prove that it builds and starts, still on the work branch:
+Prove too that it builds and starts, still on the work branch. This can run beside the check:
 
 ```sh
 api -X POST "$API/actions/workflows/custom-build-interface.yml/dispatches" \
@@ -207,7 +217,7 @@ api -X POST "$API/actions/workflows/custom-build-interface.yml/dispatches" \
 ```
 
 Find the run as above (its `path` ends in `custom-build-interface.yml`) and wait for `success`.
-It takes about three minutes. The updater ignores this build because it is not from `BRANCH`;
+It takes about three minutes. Go on only when both the check and this build are green. The updater ignores this build because it is not from `BRANCH`;
 it only proves the work.
 
 ## 6. Put it on the branch
@@ -221,7 +231,7 @@ api -X POST "$API/actions/workflows/custom-build-interface.yml/dispatches" \
 ```
 
 If the push is refused, `BRANCH` moved while you worked. Fetch it, merge it into your work
-(`me git merge origin/$BRANCH`), run steps 5 and 6 again. Wait for the build on `BRANCH` to end
+(`me merge origin/$BRANCH`), run steps 5 and 6 again. Wait for the build on `BRANCH` to end
 in `success`.
 
 ## 7. Confirm on the Mac
