@@ -196,7 +196,7 @@ for run in json.load(sys.stdin)["workflow_runs"]:
     print(run["id"], run["path"], run["status"], run["conclusion"])'
 ```
 
-Ask again every minute until `status` is `completed`. It takes about six minutes. If
+Ask again every minute until `status` is `completed`. It takes about three minutes. If
 `conclusion` is not `success`, read the failing job's log as in step 2, fix, commit, push again.
 
 When the check is green, prove that it builds and starts, still on the work branch:
