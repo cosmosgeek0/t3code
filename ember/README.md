@@ -47,7 +47,9 @@ helper). Neither is ever printed, stored or sent anywhere but GitHub's API and C
    builds the interface for X, in about three minutes.
 2. T3 on the Mac finds the update. At once the interface has the updater **prepare** X: find
    the build (or ask GitHub to make it), check it, and stage it beside the folder. Nothing is
-   put in place yet.
+   put in place yet. While a build waits, the updater looks
+   every half hour whether GitHub has built a newer one for the same version, such as after a
+   fix, and takes that instead.
 3. The sidebar says where that stands, for as long as it is true:
 
    | The sidebar says                                        | It means                                                                                    |
