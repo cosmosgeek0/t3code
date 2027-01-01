@@ -2,6 +2,7 @@
 
 Run with: python3 -m unittest discover -s ember
 """
+import http.client
 import json
 import os
 import tempfile
@@ -40,6 +41,8 @@ def login(token, account="account-1"):
 class FakeChatGpt(BaseHTTPRequestHandler):
     """Stands in for ChatGPT: speaks for the sign-ins it accepts and refuses every other one."""
 
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *_):
         pass
 
@@ -57,9 +60,27 @@ class FakeChatGpt(BaseHTTPRequestHandler):
             self.end_headers()
             return
         self.send_response(status)
-        self.send_header("Content-Type", "audio/aac" if status == 200 else "text/plain")
+        self.send_header("Connection", "close")
+        if status != 200:
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", "18")
+            self.end_headers()
+            self.wfile.write(b"private diagnostic")
+            return
+        self.send_header("Content-Type", "audio/aac")
+        cut = fake.cuts.pop(0) if fake.cuts else None
+        if cut == "length":
+            # Names two frames and sends one.
+            self.send_header("Content-Length", str(2 * len(AAC)))
+            self.end_headers()
+            self.wfile.write(AAC)
+            return
+        self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
-        self.wfile.write(AAC if status == 200 else b"private diagnostic")
+        self.wfile.write(b"%x\r\n%s\r\n" % (len(AAC), AAC))
+        # Speech cut short ends without the chunk that closes a whole answer.
+        if cut != "chunks":
+            self.wfile.write(b"0\r\n\r\n")
 
 
 class EmberTest(unittest.TestCase):
@@ -69,6 +90,7 @@ class EmberTest(unittest.TestCase):
         self.home = os.path.realpath(folder.name)
         self.fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeChatGpt)
         self.fake.calls, self.fake.accepted, self.fake.statuses, self.fake.before_answer = [], set(), [], []
+        self.fake.cuts = []
         self._serve(self.fake)
         self.real_url = ember_helper.SPEECH_URL
         ember_helper.SPEECH_URL = f"http://127.0.0.1:{self.fake.server_port}/backend-api/read-aloud/synthesize"
@@ -148,6 +170,18 @@ class EmberTest(unittest.TestCase):
             status, _, body = self.call("/speak", {"text": "Read this sample."})
             self.assertEqual((status, json.loads(body)["error"]), (502, reason))
             self.assertNotIn("private", body.decode())
+
+    def test_leaves_speech_chatgpt_cut_short_without_the_mark_of_a_whole_answer(self):
+        self.write(".codex/auth.json", login("native-token"))
+        self.fake.accepted = {"native-token"}
+        for cut in ("chunks", "length"):
+            with self.subTest(cut=cut):
+                self.fake.cuts = [cut]
+                with self.assertRaises(http.client.IncompleteRead) as caught:
+                    self.speak()
+                # What arrived is passed on; a caller that reads to the end learns it was cut.
+                self.assertEqual(caught.exception.partial, AAC)
+        self.assertEqual(self.speak(), (200, "Codex", AAC))
 
     def test_treats_an_unusable_auth_json_as_signed_out_and_sends_nothing(self):
         for contents in (

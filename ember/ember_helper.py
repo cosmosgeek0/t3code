@@ -18,6 +18,7 @@ Python 3.9 standard library only. Settings come from the environment:
   T3_EMBER_ORIGIN  the interface's own web origin; a request naming any other is refused
 """
 import hmac
+import http.client
 import json
 import os
 import re
@@ -241,6 +242,8 @@ class Ember:
 class Handler(BaseHTTPRequestHandler):
     server_version = "Ember"
     sys_version = ""
+    # Speech goes out in chunks, which HTTP/1.1 ends with a mark of their own: see `speak`.
+    protocol_version = "HTTP/1.1"
 
     def log_message(self, *_):
         pass
@@ -265,6 +268,11 @@ class Handler(BaseHTTPRequestHandler):
             return False
         sent = self.headers.get("Authorization", "")
         return hmac.compare_digest(sent.encode("utf-8"), ("Bearer " + self.ember.key).encode("utf-8"))
+
+    def end_headers(self):
+        # One request to a connection, so none is held open waiting for the next.
+        self.send_header("Connection", "close")
+        super().end_headers()
 
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", self.ember.origin)
@@ -353,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
         with response:
             try:
                 first = response.read1(65536)
-            except OSError:
+            except (OSError, http.client.HTTPException):
                 first = b""
             if not first:
                 return self.fail(502, "unavailable")
@@ -362,17 +370,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Expose-Headers", "X-Ember-Account")
             self.send_header("X-Ember-Account", urllib.parse.quote(name, safe=""))
             self.send_header("Content-Type", response.headers.get("Content-Type") or "audio/aac")
+            self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            # The audio is passed on as it arrives; a cut connection ends the reading there.
+            # The audio is passed on as it arrives. Only speech ChatGPT ended itself gets the
+            # closing chunk: without it the caller sees a cut answer, not a short one, and does
+            # not take the piece for read.
             try:
                 chunk = first
                 while chunk:
-                    self.wfile.write(chunk)
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                     self.wfile.flush()
                     chunk = response.read1(65536)
-            except OSError:
+                # Chunks that stop short raise; a length ChatGPT named and did not fill is left over.
+                if not response.length:
+                    self.wfile.write(b"0\r\n\r\n")
+            except (OSError, http.client.HTTPException):
                 pass
-        self.close_connection = True
 
 
 class Server(ThreadingHTTPServer):
