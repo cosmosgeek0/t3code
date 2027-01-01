@@ -9,6 +9,7 @@ import {
   type SpeechPlayback,
 } from "@t3tools/client-runtime/read-aloud";
 import { readPreparedConnection } from "../state/session";
+import { readChatGptVoiceChoice } from "./chatGptVoice";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
@@ -124,6 +125,9 @@ function primeAudio() {
 
 export const readAloudController = createReadAloudController(
   async (text, settings, signal, from) => {
+    // ChatGPT is chosen on top of a system voice. Nothing on this Mac speaks for it yet.
+    if (settings.provider === "system" && readChatGptVoiceChoice())
+      throw new Error("ChatGPT read aloud is not set up yet.");
     if (settings.provider === "system")
       return systemPlayback(text, settings.voice, settings.speed, settings.language, signal);
     const speech = await environmentReadAloud.start(text, settings, signal, from);
