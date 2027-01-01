@@ -981,6 +981,31 @@ describe("rightPanelStore", () => {
     );
   });
 
+  it("keeps one empty start tab until collapse and keeps navigated tabs across toggles", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.openBrowser(refA, null);
+    store.openBrowser(refA, null);
+    store.reconcileBrowserSurfaces(refA, ["hidden"], new Set(["hidden"]));
+    expect(state().activeSurfaceId).toBe("browser:new");
+    expect(state().surfaces).toHaveLength(1);
+    store.close(refA);
+    expect(state()).toMatchObject({ isOpen: false, activeSurfaceId: null, surfaces: [] });
+
+    store.open(refA, "files");
+    store.openBrowser(refA, null);
+    store.close(refA);
+    expect(state().surfaces.map((tab) => tab.id)).toEqual(["files"]);
+    store.openBrowser(refA, null);
+    store.openBrowser(refA, "site");
+    store.close(refA);
+    expect(state().surfaces.map((tab) => tab.id)).toEqual(["files", "browser:site"]);
+    store.openBrowser(refA, "site");
+    expect(state()).toMatchObject({ isOpen: true, activeSurfaceId: "browser:site" });
+    expect(state().surfaces).toHaveLength(2);
+  });
+
   it("hides the panel when browser reconciliation removes its last session tab", () => {
     const store = useRightPanelStore.getState();
     store.openBrowser(refA, "tab-a");

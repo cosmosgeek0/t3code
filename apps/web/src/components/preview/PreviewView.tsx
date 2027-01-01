@@ -247,7 +247,8 @@ export function PreviewView({
 
   usePreviewSession(threadRef);
 
-  const tabId = requestedTabId ?? previewState.activeTabId;
+  // An explicit null is the empty start tab, even if an agent has a hidden tab.
+  const tabId = requestedTabId === undefined ? previewState.activeTabId : requestedTabId;
   const runtimeTabId = tabId
     ? previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId)
     : null;

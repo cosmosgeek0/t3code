@@ -157,6 +157,29 @@ async function pressModT() {
 }
 
 describe("add surface launcher", () => {
+  it("offers panel tools beside the tabs without opening the add menu", async () => {
+    const onAddTerminal = vi.fn();
+    const onAddFiles = vi.fn();
+    await using screen = await render(
+      panel(BROWSER_SURFACE, [BROWSER_SURFACE], {
+        onAddTerminal,
+        onAddFiles,
+        onAddSideChat: vi.fn(),
+        onAddSubagents: vi.fn(),
+        sideChatAvailable: true,
+        subagentsAvailable: true,
+      }),
+    );
+    const actions = screen.container.querySelector("[data-panel-actions]")!;
+    expect(actions).not.toBeNull();
+    expect(actions.querySelectorAll("button")).toHaveLength(9);
+    await userEvent.click(actions.querySelector('button[aria-label="Terminal (T)"]')!);
+    await userEvent.click(actions.querySelector('button[aria-label="Files (F)"]')!);
+    expect(onAddTerminal).toHaveBeenCalledTimes(1);
+    expect(onAddFiles).toHaveBeenCalledTimes(1);
+    await expect.element(screen.getByRole("button", { name: /^Add panel surface/ })).toBeVisible();
+  });
+
   it("opens the surface the arrow keys moved to, also from an unavailable one", async () => {
     const onAddTerminal = vi.fn();
     const onAddFiles = vi.fn();
