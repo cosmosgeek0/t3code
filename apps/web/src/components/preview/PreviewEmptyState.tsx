@@ -9,6 +9,7 @@ import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui
 import { DiscoveryList } from "../ui/discovery-list";
 
 import { ChromeBookmarks, useChromeBookmarks } from "./ChromeBookmarks";
+import { ChromeLoginImport } from "./ChromeLoginImport";
 import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
 import { useDiscoveredLocalServers } from "./useDiscoveredLocalServers";
@@ -22,6 +23,7 @@ interface Props {
   onOpenUrl: (url: string) => void;
   openDisabled: boolean;
   showBookmarks?: boolean;
+  loginImportProfileId?: string | null;
 }
 
 export function PreviewEmptyState({
@@ -33,6 +35,7 @@ export function PreviewEmptyState({
   onOpenUrl,
   openDisabled,
   showBookmarks = false,
+  loginImportProfileId = null,
 }: Props) {
   const bookmarks = useChromeBookmarks(threadRef, showBookmarks);
   const servers = useDiscoveredLocalServers({
@@ -60,6 +63,7 @@ export function PreviewEmptyState({
             here automatically.
           </T>
         </EmptyDescription>
+        <ChromeLoginImport environmentId={environmentId} profileId={loginImportProfileId} />
       </Empty>
     );
   }
@@ -75,6 +79,7 @@ export function PreviewEmptyState({
             disabled={openDisabled}
           />
         )}
+        <ChromeLoginImport environmentId={environmentId} profileId={loginImportProfileId} />
         {recents.length > 0 ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
