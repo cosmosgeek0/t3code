@@ -1999,7 +1999,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             data-panel-actions
             role="group"
             aria-label={gt`Open a surface`}
-            className="flex max-w-[56%] shrink-0 items-center gap-px overflow-x-auto border-s border-border/60 ps-1 [scrollbar-width:none] [-webkit-app-region:no-drag]"
+            className="flex max-w-[64%] shrink-0 items-center gap-0.5 overflow-x-auto border-s border-border/60 ps-1 [scrollbar-width:none] [-webkit-app-region:no-drag]"
           >
             {addSurfaceActions.map((action) => {
               const Icon = action.icon;
@@ -2012,7 +2012,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   render={
                     <Button
                       type="button"
-                      size="icon-xs"
+                      size="icon-micro"
                       variant="ghost-muted"
                       aria-label={`${label} (${action.shortcut})`}
                       disabled={!action.available}
@@ -2024,7 +2024,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   }
                   label={action.available ? label : (action.disabledReason ?? label)}
                 >
-                  <Icon />
+                  <Icon className="size-3.5" />
                 </SharedTooltipTrigger>
               );
             })}

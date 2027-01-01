@@ -226,6 +226,7 @@ import { useBrowserPointerStore } from "~/browser/browserPointerStore";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
+import { ChromeBookmarks, chromeBookmarks } from "./ChromeBookmarks";
 import { ToastProvider } from "~/components/ui/toast";
 import { ComposerHandleContext } from "~/composerHandleContext";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
@@ -274,6 +275,47 @@ function setup() {
   usePreviewMiniPlayerStore.setState({ byThreadKey: {} });
   useBrowserPointerStore.setState({ byTabId: {} });
 }
+
+it("shows searchable Chrome favorites in order without navigating until selected", async () => {
+  const folder = {
+    type: "folder",
+    name: "Work",
+    children: Array.from({ length: 10 }, (_, i) => ({
+      name: `Project ${i}`,
+      type: "url",
+      url: `https://project-${i}.test/`,
+    })),
+  };
+  const entries = chromeBookmarks(
+    JSON.stringify({
+      roots: {
+        bookmark_bar: {
+          children: [
+            { type: "url", name: "Home", url: "https://home.test" },
+            folder,
+            { type: "url", name: "Repeated home", url: "https://home.test/" },
+            { type: "url", name: "Script", url: "javascript:void(0)" },
+            { type: "url", name: "Local", url: "file:///example" },
+          ],
+        },
+        other: { children: [{ type: "url", name: "Other", url: "https://other.test" }] },
+      },
+    }),
+  );
+  expect(chromeBookmarks("{")).toEqual([]);
+  expect(entries).toHaveLength(12);
+  expect(entries[1]?.folder).toBe("Work");
+  const onOpen = vi.fn();
+  await using screen = await render(
+    <ChromeBookmarks thread={TEST_THREAD_REF} entries={entries} onOpen={onOpen} disabled={false} />,
+  );
+  expect(onOpen).not.toHaveBeenCalled();
+  const search = screen.getByPlaceholder("Search");
+  await search.fill("Project 5");
+  await expect.element(screen.getByRole("button", { name: "Home" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Project 5" }).click();
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://project-5.test/");
+});
 
 describe("PreviewView", () => {
   const savedCapture = (kind: "screenshot" | "recording", sizeBytes = 3) => {

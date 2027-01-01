@@ -1215,6 +1215,9 @@ export function PreviewView({
         ) : null}
         {showEmptyState ? (
           <PreviewEmptyState
+            showBookmarks={
+              visible && !isServerTab && activeProfileId === DEFAULT_BROWSER_PROFILE_ID
+            }
             threadRef={threadRef}
             environmentId={threadRef.environmentId}
             configuredUrls={configuredUrls}
