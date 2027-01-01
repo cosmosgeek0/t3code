@@ -76,6 +76,10 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/McpAppFrame.tsx` | 3 | Open subagents beside the current thread. |
 | `components/chat/useThreadLifecycle.tsx` | 2 | Open subagents beside the current thread. |
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
+| `components/ChatView.tsx` | 5 | Pass the project, draft routing and thread state to the machine menu. |
+| `components/chat/ChatComposer.tsx` | 4 | Offer the machine choice in the composer. |
+| `components/chat/ComposerAttachmentStrip.tsx` | 5 | Show Machine alongside Files, Folder and Secret. |
+| `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 
 Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every element after
 it inside the picker's closed face, and `{chatGpt.row}` hides the one element after it, which

@@ -2,6 +2,7 @@ import {
   composerRequiresModifier,
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
+import { draftHosts, machineMenu } from "./chat/ComposerMachine";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -4103,6 +4104,9 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
+  const hosts = draftHosts(activeProject, logicalProjectEnvironments, onEnvironmentChangeStable);
+  const locked = machineLocked || Boolean(draftThread?.promotedTo);
+  const machines = machineMenu(hosts, activeThreadShell, hasActiveSubagents, locked, routeKind);
   const rightPanelContent = activeThreadRef ? (
     <ThreadRightPanelSurfaceContent
       surface={renderedRightPanelSurface}
@@ -4565,6 +4569,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                machineChoice={machines}
                                 embedded={embedded}
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}

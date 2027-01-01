@@ -1,3 +1,4 @@
+import { filesMenu } from "./ComposerMachine";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
@@ -862,10 +863,12 @@ export function ComposerAttachInput({
 }
 
 export function ComposerAttachButton({
+  machine,
   onOpenPicker,
   onPickFolder,
   onAddSecret,
 }: {
+  readonly machine?: React.ReactNode;
   readonly onOpenPicker: () => void;
   /** Present when a folder can be attached; the button then opens a menu. */
   readonly onPickFolder?: (() => void) | undefined;
@@ -876,6 +879,7 @@ export function ComposerAttachButton({
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
   const icon = <PaperclipIcon className="translate-y-px" />;
   if (onPickFolder === undefined && onAddSecret === undefined) {
+    if (machine) return filesMenu(machine, onOpenPicker, gt`Attach`);
     return (
       <SharedTooltipTrigger
         render={
@@ -935,6 +939,7 @@ export function ComposerAttachButton({
             </T>
           </MenuItem>
         ) : null}
+        {machine}
       </MenuPopup>
     </Menu>
   );

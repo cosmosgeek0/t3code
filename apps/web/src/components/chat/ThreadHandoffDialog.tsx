@@ -1,3 +1,4 @@
+import { OtherMachines } from "./ComposerMachine";
 import { useAtomValue } from "@effect/atom-react";
 import { defaultHandoffTarget } from "@t3tools/client-runtime/state/peerLinks";
 import {
@@ -173,6 +174,7 @@ function ThreadHandoffDialog({
               ))}
             </RadioGroup>
           )}
+          {targets.data && <OtherMachines source={threadRef.environmentId} options={options} />}
           {project.picker}
         </DialogPanel>
         <DialogFooter>

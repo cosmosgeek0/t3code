@@ -1,3 +1,4 @@
+import { machineItem, type MachineChoice } from "./ComposerMachine";
 import { createStore } from "zustand";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
@@ -535,6 +536,7 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
+  machineChoice?: MachineChoice;
   /** Shown as a side chat or workflow thread in another thread's panel. */
   embedded: boolean;
   /** Runs on each edit of the message, but not of an answer to a question. */
@@ -5138,9 +5140,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  const machineBusy = isSendBusy || !canOperateThread || requiresSelections || isSendDisabled;
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
+        machine={machineItem(props.machineChoice, routeThreadRef, machineBusy)}
         onOpenPicker={() => composerAttachInputRef.current?.click()}
         onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
         onAddSecret={
