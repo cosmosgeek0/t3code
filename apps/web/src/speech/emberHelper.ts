@@ -111,6 +111,13 @@ async function start(): Promise<Ember> {
   throw new Error("ChatGPT read aloud could not start its helper on this Mac.");
 }
 
+/** The reason Ember itself gave for not speaking, such as `signed-out`; undefined for other errors. */
+export function emberRefusal(error: unknown) {
+  return error instanceof Error && "ember" in error && typeof error.ember === "string"
+    ? error.ember
+    : undefined;
+}
+
 /**
  * Asks Ember to speak `text`, starting it when it is not running. Ember ends itself when it has
  * been idle, and T3 ends it when another window starts its own, so one lost answer starts it anew.
@@ -142,13 +149,19 @@ export async function emberSpeak(
     }
     if (response.ok && response.body) return response;
     const problem: unknown = await response.json().catch(() => null);
-    throw new Error(
-      typeof problem === "object" &&
-        problem !== null &&
-        "message" in problem &&
-        typeof problem.message === "string"
-        ? problem.message
-        : "ChatGPT could not generate speech. Try again later.",
+    const told = (key: string) =>
+      typeof problem === "object" && problem !== null && key in problem
+        ? (problem as Record<string, unknown>)[key]
+        : undefined;
+    const message = told("message");
+    const reason = told("error");
+    throw Object.assign(
+      new Error(
+        typeof message === "string"
+          ? message
+          : "ChatGPT could not generate speech. Try again later.",
+      ),
+      { ember: typeof reason === "string" ? reason : "unavailable" },
     );
   }
 }

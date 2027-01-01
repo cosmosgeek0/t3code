@@ -1,4 +1,4 @@
-import { getMessages } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import { prepareReadAloudMath } from "./readAloudMath";
 import {
   appleSystemSpeechRate,
@@ -9,6 +9,7 @@ import {
   type SpeechPlayback,
 } from "@t3tools/client-runtime/read-aloud";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
+import { toastManager } from "../components/ui/toast";
 import { readPreparedConnection } from "../state/session";
 import { chatGptPlayback } from "./chatGptPlayback";
 import { readChatGptVoiceChoice } from "./chatGptVoice";
@@ -136,10 +137,27 @@ const forPlayer = (settings: ReadAloudSettings): ReadAloudSettings =>
     ? { ...settings, provider: "local", environmentId: null, model: CHATGPT_READING }
     : settings;
 
+// Said after the reason, as Ember's own messages are: in English, which is all Ember speaks.
+const RESUME_HINT = "Press Resume to go on from here.";
+
+/** A ChatGPT reading that cannot go on is paused where it stopped, so Resume goes on from there. */
+function pauseChatGptReading(reason: string) {
+  player.pause();
+  const description = `${reason} ${RESUME_HINT}`;
+  void getMessages().then((resolve) =>
+    toastManager.add({ type: "error", title: resolve(msg("Could not read aloud")), description }),
+  );
+}
+
 const player = createReadAloudController(
   async (text, settings, signal, from) => {
     if (settings.provider === "local" && settings.model === CHATGPT_READING)
-      return chatGptPlayback((speechAudio ??= new Audio()), text, settings.speed, signal);
+      return chatGptPlayback(
+        (speechAudio ??= new Audio()),
+        { text, speed: settings.speed },
+        signal,
+        pauseChatGptReading,
+      );
     if (settings.provider === "system")
       return systemPlayback(text, settings.voice, settings.speed, settings.language, signal);
     const speech = await environmentReadAloud.start(text, settings, signal, from);
