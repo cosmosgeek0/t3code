@@ -1,5 +1,6 @@
 import {
   type AtomCommand,
+  executeAtomQuery,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -9,9 +10,11 @@ import { isElectron } from "../env";
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readPrimaryEnvironmentId } from "../state/environments";
+import { filesystemEnvironment } from "../state/filesystem";
 import { serverEnvironment } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
+import { askEmber, emberProves, type Ember } from "./emberWire";
 
 /**
  * Ember speaks for ChatGPT, which T3's own engine cannot. It lives outside T3, so updates leave
@@ -24,23 +27,61 @@ const HELPER = ".agents/t3-ember/ember_helper.py";
 const START_TIMEOUT_MS = 10_000;
 // Python takes about this long to start, and asking sooner only fills the console with refusals.
 const FIRST_LOOK_MS = 400;
+const SHARE_WAIT_MS = 250;
+const NOT_STARTED = "ChatGPT read aloud could not start its helper on this Mac.";
 
-interface Ember {
-  readonly url: string;
-  readonly key: string;
-}
 let ember: Promise<Ember> | undefined;
+// The helper this window last saw prove itself, which it lends to the interface's other windows.
+let proven: Ember | undefined;
 
 async function run<W, A, E>(command: AtomCommand<W, A, E>, input: W) {
   const result = await runAtomCommand(appAtomRegistry, command, input, { reportFailure: false });
   if (result._tag === "Failure") throw squashAtomCommandFailure(result);
 }
 
-const call = (helper: Ember, path: string, init: RequestInit) =>
-  fetch(`${helper.url}${path}`, {
-    ...init,
-    headers: { authorization: `Bearer ${helper.key}`, "content-type": "application/json" },
+// Every window of this interface starts Ember in the same terminal, so a second start would end
+// the helper a first window is reading with. A window asks the others for theirs first.
+const channel =
+  typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("t3code:ember");
+const isEmber = (value: unknown): value is Ember =>
+  typeof value === "object" &&
+  value !== null &&
+  "url" in value &&
+  typeof value.url === "string" &&
+  /^http:\/\/127\.0\.0\.1:\d+$/.test(value.url) &&
+  "key" in value &&
+  typeof value.key === "string";
+channel?.addEventListener("message", (event: MessageEvent<unknown>) => {
+  const asked = event.data;
+  if (proven && typeof asked === "object" && asked !== null && "wanted" in asked) {
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel is scoped to the origin
+    channel.postMessage({ lent: asked.wanted, ember: proven });
+  }
+});
+
+/** The helper another window runs, when one answers in time and its helper proves itself. */
+async function borrowed(): Promise<Ember | undefined> {
+  if (!channel) return undefined;
+  const wanted = randomUUID();
+  const offer = await new Promise<Ember | undefined>((resolve) => {
+    const settle = (lent?: Ember) => {
+      channel.removeEventListener("message", hear);
+      clearTimeout(timer);
+      resolve(lent);
+    };
+    const hear = (event: MessageEvent<unknown>) => {
+      const answer = event.data;
+      if (typeof answer !== "object" || answer === null || !("lent" in answer)) return;
+      if (answer.lent === wanted && "ember" in answer && isEmber(answer.ember))
+        settle({ url: answer.ember.url, key: answer.ember.key });
+    };
+    const timer = setTimeout(settle, SHARE_WAIT_MS);
+    channel.addEventListener("message", hear);
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel is scoped to the origin
+    channel.postMessage({ wanted });
   });
+  return offer && (await emberProves(offer)) ? offer : undefined;
+}
 
 /** T3's Codex provider instances, which Ember turns into accounts as T3's Codex driver would. */
 function codexInstances() {
@@ -71,6 +112,18 @@ async function start(): Promise<Ember> {
     !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
   )
     throw new Error("ChatGPT read aloud needs T3 Code running on this Mac.");
+  const lent = await borrowed();
+  if (lent) return lent;
+  // Given a program it cannot run, T3 starts the user's shell instead, so a missing helper is
+  // found before any terminal opens.
+  const path = `${home}/${HELPER}`;
+  const found = await executeAtomQuery(
+    appAtomRegistry,
+    filesystemEnvironment.getMetadata({ environmentId, input: { paths: [path] } }),
+    { refresh: true, reportFailure: false, signal: AbortSignal.timeout(5_000) },
+  );
+  if (found._tag !== "Success" || found.value.entries[0]?.kind !== "file")
+    throw new Error("ChatGPT read aloud's helper is not installed on this Mac.");
   // The port is chosen here, so nothing has to be read back from the terminal.
   const helper = {
     url: `http://127.0.0.1:${49_152 + (crypto.getRandomValues(new Uint16Array(1))[0]! % 16_000)}`,
@@ -86,29 +139,65 @@ async function start(): Promise<Ember> {
         ...TERMINAL,
         cwd: config.cwd,
         env: {
-          // T3 runs this file in place of a shell when it is there and may be run.
-          T3CODE_TERMINAL_SHELL: `${home}/${HELPER}`,
+          // T3 runs this file in place of a shell when it may be run.
+          T3CODE_TERMINAL_SHELL: path,
           T3_EMBER_PORT: new URL(helper.url).port,
           T3_EMBER_KEY: helper.key,
           T3_EMBER_ORIGIN: window.location.origin,
         },
       },
     });
+    // T3 cannot tell whether the file may be run. If it could not run it, this ends the shell it
+    // started in its place; Ember reads nothing from the terminal.
+    await run(terminalEnvironment.write, {
+      environmentId,
+      input: { ...TERMINAL, data: " exit\r" },
+    }).catch(() => {});
     const deadline = Date.now() + START_TIMEOUT_MS;
     await new Promise((resolve) => setTimeout(resolve, FIRST_LOOK_MS));
     while (Date.now() < deadline) {
-      const ready = await call(helper, "/ready", { signal: AbortSignal.timeout(1_000) }).then(
-        (response) => response.ok,
-        () => false,
-      );
-      if (ready) return helper;
+      if (await emberProves(helper)) return helper;
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
   } catch {
     // Reported below, as every other way of not starting is.
   }
-  await close().catch(() => {});
-  throw new Error("ChatGPT read aloud could not start its helper on this Mac.");
+  // Nothing is left running in the terminal, and T3 is not trusted to have closed it unasked.
+  const closed = await close().then(
+    () => true,
+    () => false,
+  );
+  throw new Error(
+    closed ? NOT_STARTED : `${NOT_STARTED} T3 could not close the terminal it opened for it.`,
+  );
+}
+
+/**
+ * Sends `init` to the running helper, starting it when there is none. One that has left, as Ember
+ * does when idle, or that lost its terminal to another window, is started anew once.
+ */
+async function ask(path: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const starting = (ember ??= start());
+    const forget = () => {
+      if (ember === starting) ember = undefined;
+      proven = undefined;
+    };
+    const helper = await starting.catch((cause: unknown) => {
+      forget();
+      throw cause;
+    });
+    const response = await askEmber(helper, path, init).catch((cause: unknown) => {
+      forget();
+      throw cause;
+    });
+    if (response) {
+      proven = helper;
+      return response;
+    }
+    forget();
+    if (attempt > 0) throw new Error(NOT_STARTED);
+  }
 }
 
 /** The reason Ember itself gave for not speaking, such as `signed-out`; undefined for other errors. */
@@ -118,50 +207,28 @@ export function emberRefusal(error: unknown) {
     : undefined;
 }
 
-/**
- * Asks Ember to speak `text`, starting it when it is not running. Ember ends itself when it has
- * been idle, and T3 ends it when another window starts its own, so one lost answer starts it anew.
- */
+/** Asks Ember to speak `text`, starting it when it is not running. */
 export async function emberSpeak(
   input: { readonly text: string; readonly reading: string; readonly account?: string },
   signal: AbortSignal,
 ): Promise<Response> {
-  for (let attempt = 0; ; attempt++) {
-    const starting = (ember ??= start());
-    const forget = () => {
-      if (ember === starting) ember = undefined;
-    };
-    const helper = await starting.catch((cause: unknown) => {
-      forget();
-      throw cause;
-    });
-    let response: Response;
-    try {
-      response = await call(helper, "/speak", {
-        method: "POST",
-        body: JSON.stringify({ ...input, instances: codexInstances() }),
-        signal,
-      });
-    } catch (cause) {
-      forget();
-      if (signal.aborted || attempt > 0) throw cause;
-      continue;
-    }
-    if (response.ok && response.body) return response;
-    const problem: unknown = await response.json().catch(() => null);
-    const told = (key: string) =>
-      typeof problem === "object" && problem !== null && key in problem
-        ? (problem as Record<string, unknown>)[key]
-        : undefined;
-    const message = told("message");
-    const reason = told("error");
-    throw Object.assign(
-      new Error(
-        typeof message === "string"
-          ? message
-          : "ChatGPT could not generate speech. Try again later.",
-      ),
-      { ember: typeof reason === "string" ? reason : "unavailable" },
-    );
-  }
+  const response = await ask("/speak", {
+    method: "POST",
+    body: JSON.stringify({ ...input, instances: codexInstances() }),
+    signal,
+  });
+  if (response.ok && response.body) return response;
+  const problem: unknown = await response.json().catch(() => null);
+  const told = (key: string) =>
+    typeof problem === "object" && problem !== null && key in problem
+      ? (problem as Record<string, unknown>)[key]
+      : undefined;
+  const message = told("message");
+  const reason = told("error");
+  throw Object.assign(
+    new Error(
+      typeof message === "string" ? message : "ChatGPT could not generate speech. Try again later.",
+    ),
+    { ember: typeof reason === "string" ? reason : "unavailable" },
+  );
 }

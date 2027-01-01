@@ -2,11 +2,16 @@
 
 Run with: python3 -m unittest discover -s ember
 """
+import hmac
 import http.client
 import json
 import os
+import shutil
+import socket
+import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -17,6 +22,7 @@ import ember_helper
 KEY = "test-secret-0123456789"
 ORIGIN = "t3code://app"
 REFRESH_TOKEN = "refresh-token-codex-owns"
+NONCE = "0123456789abcdef" * 2
 # One ADTS frame as ChatGPT sends it: AAC LC, 24 kHz, mono, a 7-byte header and a byte of audio.
 AAC = bytes([0xFF, 0xF1, 0x58, 0x40, 0x01, 0x1F, 0xFC, 0x21])
 
@@ -323,15 +329,14 @@ class EmberTest(unittest.TestCase):
             # Another site's name pointed at this computer.
             {"headers": {"Host": "example.com"}},
         ):
-            for path, body, method in (("/ready", None, "GET"), ("/accounts", {}, None), ("/speak", {"text": "Hi."}, None)):
+            for path, body in (("/accounts", {}), ("/speak", {"text": "Hi."})):
                 with self.subTest(path=path, **refused):
-                    status, headers, answer = self.call(path, body, method, **refused)
+                    status, headers, answer = self.call(path, body, **refused)
                     self.assertEqual((status, json.loads(answer)["error"]), (403, "refused"))
                     self.assertNotIn("native-token", answer.decode())
         self.assertEqual(self.fake.calls, [])
-        self.assertEqual(self.call("/ready", method="GET")[0], 200)
         # T3's desktop app removes `Origin` from its interface's requests; the secret still decides.
-        status, headers, _ = self.call("/ready", method="GET", origin=None)
+        status, headers, _ = self.call("/accounts", {}, origin=None)
         self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (200, ORIGIN))
         # The browser's permission check: granted to the interface's origin, refused to any other.
         asked = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"}
@@ -349,6 +354,130 @@ class EmberTest(unittest.TestCase):
         status, headers, _ = self.call("/speak", method="OPTIONS", key=None, origin="https://example.com", headers=asked)
         self.assertEqual(status, 403)
         self.assertNotIn("Access-Control-Allow-Origin", headers)
+
+    def test_proves_it_holds_the_secret_without_being_sent_it(self):
+        def proof(key, port):
+            return hmac.new(key.encode(), f"ember-ready:{port}:{NONCE}".encode(), "sha256").hexdigest()
+
+        # Asked as the interface asks before it sends the secret anywhere: with no secret at all.
+        status, headers, answer = self.call(f"/ready?nonce={NONCE}", method="GET", key=None, origin=None)
+        self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (200, ORIGIN))
+        self.assertEqual(json.loads(answer), {"ember": 1, "proof": proof(KEY, self.server.server_port)})
+        # A program that took over the port, or the same helper asked through another port, does
+        # not know what to answer.
+        self.assertNotEqual(json.loads(answer)["proof"], proof("another-secret-0123456789", self.server.server_port))
+        self.assertNotEqual(json.loads(answer)["proof"], proof(KEY, self.server.server_port + 1))
+        self.assertNotIn(KEY, answer.decode())
+        for unusable in ("/ready", "/ready?nonce=short", "/ready?nonce=" + "Z" * 32, f"/elsewhere?nonce={NONCE}"):
+            self.assertEqual(self.call(unusable, method="GET", key=None)[0], 404)
+        for elsewhere in ({"origin": "https://example.com"}, {"headers": {"Host": "example.com"}}):
+            self.assertEqual(self.call(f"/ready?nonce={NONCE}", method="GET", **elsewhere)[0], 403)
+
+    def test_reads_a_sign_in_only_from_the_users_own_codex_homes(self):
+        elsewhere = tempfile.TemporaryDirectory()
+        self.addCleanup(elsewhere.cleanup)
+        outside = os.path.realpath(elsewhere.name)
+        with open(os.path.join(outside, "auth.json"), "w", encoding="utf-8") as handle:
+            handle.write(login("outside-token"))
+        self.write("work/auth.json", login("work-token"))
+        # A folder or a file that others may write to is not the user's own.
+        os.chmod(os.path.dirname(self.write("shared/auth.json", login("shared-token"))), 0o777)
+        os.chmod(self.write("loose/auth.json", login("loose-token")), 0o666)
+        # Inside the home folder by name only.
+        os.symlink(outside, os.path.join(self.home, "linked"))
+        homes = {"outside": outside, "linked": "~/linked", "shared": "~/shared", "loose": "~/loose", "work": "~/work"}
+        instances = {name: {"driver": "codex", "config": {"homePath": path}} for name, path in homes.items()}
+        self.fake.accepted = {"outside-token", "work-token", "shared-token", "loose-token"}
+        _, _, listed = self.call("/accounts", {"instances": instances})
+        signed_in = {account["id"]: account["signedIn"] for account in json.loads(listed)["accounts"]}
+        self.assertEqual(
+            signed_in,
+            {"outside": False, "linked": False, "shared": False, "loose": False, "work": True, "codex": False},
+        )
+        self.assertEqual(self.speak(instances=instances, account="outside"), (200, "work", AAC))
+        self.assertEqual(self.sent(), ["work-token"])
+        # The CODEX_HOME the helper itself was started with is the user's own choice, wherever it is.
+        self.environment["CODEX_HOME"] = outside
+        _, _, listed = self.call("/accounts", {})
+        self.assertEqual(json.loads(listed), {"accounts": [{"id": "codex", "name": "Codex", "signedIn": True}]})
+
+    def test_turns_away_a_caller_that_asks_too_much_at_once_or_too_often(self):
+        self.write(".codex/auth.json", login("native-token"))
+        self.fake.accepted = {"native-token"}
+        for name, value in (("SPEAKING_AT_ONCE", 1), ("SPEECHES_A_MINUTE", 3)):
+            self.addCleanup(setattr, ember_helper, name, getattr(ember_helper, name))
+            setattr(ember_helper, name, value)
+        # A second piece asked for while ChatGPT is still answering the first.
+        during = []
+        self.fake.before_answer = [lambda: during.append(self.call("/speak", {"text": "Read this too."}))]
+        self.assertEqual(self.speak(), (200, "Codex", AAC))
+        ((status, _, answer),) = during
+        self.assertEqual((status, json.loads(answer)["error"]), (429, "busy"))
+        self.assertEqual(self.speak()[0], 200)
+        self.assertEqual(self.speak()[0], 200)
+        # The fourth within the minute.
+        status, _, answer = self.call("/speak", {"text": "Read this sample."})
+        self.assertEqual((status, json.loads(answer)["error"]), (429, "busy"))
+        self.assertEqual(len(self.fake.calls), 3)
+        # Listing accounts and proving itself are not speech, and are still answered.
+        self.assertEqual(self.call("/accounts", {})[0], 200)
+        self.assertEqual(self.call(f"/ready?nonce={NONCE}", method="GET", key=None)[0], 200)
+
+    def test_does_not_wait_on_silent_callers_or_take_them_without_end(self):
+        self.addCleanup(setattr, ember_helper.Handler, "timeout", ember_helper.Handler.timeout)
+        ember_helper.Handler.timeout = 0.3
+        address = ("127.0.0.1", self.server.server_port)
+        # A caller that connects and says nothing is hung up on.
+        with socket.create_connection(address, timeout=5) as silent:
+            self.assertEqual(silent.recv(1), b"")
+        # With every place taken by silent callers, a new one is closed unread, then served again.
+        ember_helper.Handler.timeout = 2
+        self.server.slots = threading.BoundedSemaphore(2)
+        held = [socket.create_connection(address, timeout=5) for _ in range(2)]
+        self.addCleanup(lambda: [each.close() for each in held])
+        for each in held:
+            each.sendall(b"GET ")
+        deadline = time.monotonic() + 5
+        while self.server.slots._value and time.monotonic() < deadline:
+            time.sleep(0.01)
+        with self.assertRaises(OSError):
+            self.call(f"/ready?nonce={NONCE}", method="GET", key=None)
+        for each in held:
+            self.assertEqual(each.recv(1), b"")
+        self.assertEqual(self.call(f"/ready?nonce={NONCE}", method="GET", key=None)[0], 200)
+
+    def test_runs_as_t3_starts_it_without_loading_code_from_where_it_lies(self):
+        folder = os.path.join(self.home, "installed")
+        os.makedirs(folder)
+        helper = shutil.copy(ember_helper.__file__, os.path.join(folder, "ember_helper.py"))
+        os.chmod(helper, 0o755)
+        # Code beside the helper, or named by PYTHONPATH, that would run if Python looked there.
+        marker = os.path.join(self.home, "loaded")
+        for name in ("hmac.py", "sitecustomize.py"):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+                handle.write(f"open({marker!r}, 'w').close()\nraise SystemExit(9)\n")
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        environment = {
+            "HOME": self.home,
+            "PATH": "/usr/bin:/bin",
+            "PYTHONPATH": folder,
+            "T3_EMBER_PORT": str(port),
+            "T3_EMBER_KEY": KEY,
+            "T3_EMBER_ORIGIN": ORIGIN,
+        }
+        # T3 runs the file itself, in a folder of its choosing, with nothing on its input.
+        running = subprocess.Popen(
+            [helper], cwd=folder, env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE
+        )
+        self.addCleanup(running.wait)
+        self.addCleanup(running.stdout.close)
+        self.addCleanup(running.terminate)
+        self.assertEqual(running.stdout.readline(), b"Ember is ready.\n")
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ready?nonce={NONCE}", timeout=10) as answer:
+            self.assertEqual(json.load(answer)["ember"], 1)
+        self.assertFalse(os.path.exists(marker))
 
     def test_never_renews_rewrites_or_reveals_a_sign_in(self):
         path = self.write(".codex/auth.json", login("native-token", "native-account"))

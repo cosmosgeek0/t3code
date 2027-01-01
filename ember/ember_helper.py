@@ -1,12 +1,13 @@
-#!/usr/bin/python3
+#!/usr/bin/python3 -I
 """Ember: reads text aloud through ChatGPT for the custom T3 Code interface.
 
 T3's own engine has no ChatGPT voice, so the interface has T3 run this file as the program of a
 hidden terminal and talks to it over HTTP on this computer only. It lists the Codex accounts T3
 knows and turns text into speech with the ChatGPT sign-in of one of them.
 
-T3 runs the file itself, so it must stay executable and keep the first line. It reads nothing
-from the terminal and does not need what it prints to arrive.
+T3 runs the file itself, so it must stay executable and keep the first line, whose -I keeps
+Python from loading code out of the folder it is started in or the user's own packages. It reads
+nothing from the terminal and does not need what it prints to arrive.
 
 Codex keeps that sign-in in auth.json and renews it itself. This file only ever reads auth.json:
 spending the refresh token or writing the file back could sign Codex out. A sign-in is sent to
@@ -14,9 +15,11 @@ ChatGPT's read-aloud address and nowhere else, and never printed.
 
 Python 3.9 standard library only. Settings come from the environment:
   T3_EMBER_PORT    port to listen on, on 127.0.0.1
-  T3_EMBER_KEY     secret every request must carry as a bearer token
+  T3_EMBER_KEY     secret every request for accounts or speech must carry as a bearer token;
+                   /ready proves this helper holds it without the secret being sent
   T3_EMBER_ORIGIN  the interface's own web origin; a request naming any other is refused
 """
+import collections
 import hmac
 import http.client
 import json
@@ -38,12 +41,21 @@ MAX_BODY = 512 * 1024
 STALL_SECONDS = 30
 IDLE_SECONDS = 20 * 60
 READINGS_KEPT = 16
+# Reading a reply asks for a piece every minute or so, a few at its start. These stop a caller
+# that runs away long before they could slow a listener down.
+SPEAKING_AT_ONCE = 4
+SPEECHES_A_MINUTE = 60
+CONNECTIONS = 32
+# How long a caller may take to send its request, or to take what it is sent.
+REQUEST_SECONDS = 15
+NONCE = re.compile(r"[0-9a-f]{32,128}")
 NO_SPACE = re.compile(r"\S+")
 
 MESSAGES = {
     "signed-out": "Sign in to Codex with ChatGPT on this Mac. ChatGPT read aloud speaks with that sign-in.",
     "rate-limit": "ChatGPT reached a usage limit. Try again later.",
     "unavailable": "ChatGPT could not generate speech. Try again later.",
+    "busy": "ChatGPT read aloud is being asked too often. Wait a moment and try again.",
     "refused": "This request did not come from the T3 Code interface.",
     "invalid": "The request could not be read.",
 }
@@ -101,6 +113,33 @@ def auth_path(instance_id, instance, environment, home):
     return os.path.join(os.path.abspath(folder), "auth.json")
 
 
+def own(path):
+    """Whether `path` belongs to this user and nobody else may write to it."""
+    try:
+        status = os.stat(path)
+    except OSError:
+        return False
+    return status.st_uid == os.getuid() and not status.st_mode & 0o022
+
+
+def trusted(path, environment, home):
+    """Whether the auth.json at `path` is in a Codex home this helper will read.
+
+    The caller names the homes of T3's Codex instances, so a home counts only when it is this
+    user's own: inside the home folder, or the CODEX_HOME this helper was itself started with;
+    a folder and a regular file that belong to the user and that nobody else may write to.
+    """
+    folder = os.path.realpath(os.path.dirname(path))
+    roots = [os.path.realpath(home)]
+    started_with = environment.get("CODEX_HOME")
+    if started_with and started_with.strip():
+        roots.append(os.path.realpath(expand_home(started_with.strip(), home)))
+    if not any(folder == root or folder.startswith(root + os.sep) for root in roots):
+        return False
+    file = os.path.join(folder, "auth.json")
+    return own(folder) and os.path.isfile(file) and own(file)
+
+
 def enabled(instance):
     config = instance.get("config")
     config_enabled = config.get("enabled") if isinstance(config, dict) else None
@@ -126,6 +165,8 @@ def list_accounts(instances, environment, home):
             path = auth_path(instance_id, instance, environment, home)
         except ValueError:
             continue
+        if path is not None and not trusted(path, environment, home):
+            path = None
         name = instance.get("displayName")
         if not isinstance(name, str) or not name.strip():
             name = "Codex" if instance_id == CODEX else instance_id
@@ -226,6 +267,29 @@ class Ember:
         self.lock = threading.Lock()
         self.last_used = time.monotonic()
         self.active = 0
+        self.asked = collections.deque()
+
+    def admit(self):
+        """Counts one more piece of speech in, unless too many are being made or were just asked for."""
+        now = time.monotonic()
+        with self.lock:
+            while self.asked and now - self.asked[0] > 60:
+                self.asked.popleft()
+            if self.active >= SPEAKING_AT_ONCE or len(self.asked) >= SPEECHES_A_MINUTE:
+                return False
+            self.asked.append(now)
+            self.active += 1
+            return True
+
+    def done(self):
+        with self.lock:
+            self.active -= 1
+        self.last_used = time.monotonic()
+
+    def proof(self, port, nonce):
+        """Shows a caller that this helper holds its secret, without the secret being sent."""
+        message = "ember-ready:%d:%s" % (port, nonce)
+        return hmac.new(self.key.encode("utf-8"), message.encode("utf-8"), "sha256").hexdigest()
 
     def refused_in(self, reading):
         with self.lock:
@@ -244,6 +308,7 @@ class Handler(BaseHTTPRequestHandler):
     sys_version = ""
     # Speech goes out in chunks, which HTTP/1.1 ends with a mark of their own: see `speak`.
     protocol_version = "HTTP/1.1"
+    timeout = REQUEST_SECONDS
 
     def log_message(self, *_):
         pass
@@ -309,12 +374,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if not self.allowed():
+        # The interface asks this before it sends the secret anywhere: another program that took
+        # over this port cannot answer it. It is asked without the secret, so it keeps nothing alive.
+        if self.elsewhere():
             return self.fail(403, "refused")
-        if self.path != "/ready":
+        url = urllib.parse.urlsplit(self.path)
+        nonce = urllib.parse.parse_qs(url.query).get("nonce", [""])[0]
+        if url.path != "/ready" or not NONCE.fullmatch(nonce):
             return self.fail(404, "invalid")
-        self.ember.last_used = time.monotonic()
-        self.reply(200, {"ember": 1})
+        self.reply(200, {"ember": 1, "proof": self.ember.proof(self.server.server_port, nonce)})
 
     def do_POST(self):
         if not self.allowed():
@@ -343,14 +411,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(400, "invalid")
         account = body.get("account") if isinstance(body.get("account"), str) else None
         reading = body.get("reading") if isinstance(body.get("reading"), str) else None
-        with ember.lock:
-            ember.active += 1
+        if not ember.admit():
+            return self.fail(429, "busy")
         try:
             self.speak(text, account, instances, ember.refused_in(reading))
         finally:
-            with ember.lock:
-                ember.active -= 1
-            ember.last_used = time.monotonic()
+            ember.done()
 
     def speak(self, text, account, instances, refused):
         ember = self.ember
@@ -391,8 +457,25 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.slots = threading.BoundedSemaphore(CONNECTIONS)
+
     def handle_error(self, *_):
         """Nothing about a failed request is printed, so nothing private can be."""
+
+    def process_request(self, request, client_address):
+        # Each connection has a thread of its own; beyond a fixed number a new one is closed unread.
+        if self.slots.acquire(blocking=False):
+            super().process_request(request, client_address)
+        else:
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def create_server(port, key, origin, environment=None, home=None):
