@@ -48,6 +48,7 @@ import {
   Volume2Icon,
   VolumeOffIcon,
   WorkflowIcon,
+  X,
 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -65,6 +66,7 @@ import {
 } from "react";
 
 import { isElectron } from "~/env";
+import "./preview/browserToolbar.css";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
@@ -1146,25 +1148,48 @@ function RightPanelTab(
           ? "needs input"
           : "running";
   const tabActivityState = sideChatState ?? subagentsTabState;
+  const showClose = isElectron && props.active && surface.kind === "preview";
+  const icon = (
+    <>
+      <SurfaceIcon
+        surface={surface}
+        previewUrl={props.previewUrl}
+        previewCapturedUrl={props.previewCapturedUrl}
+        theme={props.theme}
+        environmentId={props.environmentId}
+        pullRequestStatusSeed={props.pullRequestStatusSeed}
+        subagentsStatus={props.subagentsStatus}
+      />
+      {props.pending ? (
+        <span
+          className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
+          aria-hidden
+        />
+      ) : null}
+    </>
+  );
   const content = (
     <>
-      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
-        <SurfaceIcon
-          surface={surface}
-          previewUrl={props.previewUrl}
-          previewCapturedUrl={props.previewCapturedUrl}
-          theme={props.theme}
-          environmentId={props.environmentId}
-          pullRequestStatusSeed={props.pullRequestStatusSeed}
-          subagentsStatus={props.subagentsStatus}
-        />
-        {props.pending ? (
-          <span
-            className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
-            aria-hidden
-          />
-        ) : null}
-      </PanelTabCloseButton>
+      {showClose ? (
+        <>
+          <span aria-hidden className="pointer-events-none relative inline-flex shrink-0">
+            {icon}
+          </span>
+          <button
+            type="button"
+            aria-label={gt`Close ${{ title }}`}
+            className="order-last ms-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onClose(surface)}
+          >
+            <X className="size-3.5" />
+          </button>
+        </>
+      ) : (
+        <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
+          {icon}
+        </PanelTabCloseButton>
+      )}
       {audio === "none" || !audioRuntimeTabId ? null : (
         <SharedTooltipTrigger
           render={
@@ -1308,6 +1333,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
+  const allTabsLabel = "All panel tabs";
+  const browserTabs = isElectron && focusedSurface?.kind === "preview";
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1769,7 +1796,43 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
         data-right-panel-tabbar
+        data-browser-tabs={browserTabs || undefined}
       >
+        {browserTabs && (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  data-browser-tab-picker
+                  aria-label={allTabsLabel}
+                />
+              }
+            >
+              <ChevronDown />
+            </MenuTrigger>
+            <MenuPopup align="start" className="max-h-80 max-w-72 overflow-auto">
+              {props.surfaces.map((surface) => (
+                <MenuItem
+                  key={surface.id}
+                  onClick={() => onActivateTab(surface, false)}
+                  aria-current={surface.id === props.activeSurfaceId ? "page" : undefined}
+                >
+                  <span className="truncate" dir="auto">
+                    {surfaceTitle(
+                      surface,
+                      props.previewSessions,
+                      props.terminalLabelsById,
+                      messages,
+                    )}
+                  </span>
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        )}
         <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
           <ScrollArea
             radius="none"

@@ -15,7 +15,8 @@ import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentScope } from "~/state/session";
 import { FaviconImage } from "./PreviewFaviconIcon";
 
-interface Bookmark {
+export interface Bookmark {
+  readonly iconOnly: boolean;
   readonly name: string;
   readonly url: string;
   readonly host: string;
@@ -55,7 +56,13 @@ export function chromeBookmarks(contents: string): Bookmark[] {
     )
       return;
     seen.add(url.href);
-    entries.push({ name: name || url.hostname, url: url.href, host: url.hostname, folder });
+    entries.push({
+      iconOnly: !name,
+      name: name || url.hostname,
+      url: url.href,
+      host: url.hostname,
+      folder,
+    });
   }
   for (const key of ["bookmark_bar", "other", "synced"]) visit(source.roots[key], "", 0);
   return entries;
@@ -114,7 +121,15 @@ const tileTints = [
   "bg-rose-500/15",
 ];
 
-function BookmarkIcon({ thread, entry }: { thread: ScopedThreadRef; entry: Bookmark }) {
+export function BookmarkIcon({
+  thread,
+  entry,
+  small = false,
+}: {
+  thread: ScopedThreadRef;
+  entry: Bookmark;
+  small?: boolean;
+}) {
   const icon = useFaviconForThreadUrl(thread, entry.url);
   const letter = entry.host
     .replace(/^www\./, "")
@@ -123,10 +138,15 @@ function BookmarkIcon({ thread, entry }: { thread: ScopedThreadRef; entry: Bookm
   const tint = tileTints[entry.host.charCodeAt(0) % tileTints.length];
   return (
     <span
-      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${tint}`}
+      data-browser-favicon={small || undefined}
+      className={
+        small
+          ? tint
+          : `flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${tint}`
+      }
     >
       <FaviconImage
-        className="size-5"
+        className={small ? "size-4" : "size-5"}
         sources={[icon?.startsWith("data:image/") ? icon : null]}
         fallback={letter}
       />

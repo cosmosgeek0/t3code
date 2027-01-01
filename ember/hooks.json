@@ -89,6 +89,10 @@
   ],
   "carried": [
     {
+      "what": "Show browser tabs, a rounded address bar and local bookmarks above the desktop web view",
+      "files": ["apps/web/src/components/preview/PreviewChromeRow.tsx"]
+    },
+    {
       "what": "Check the custom Home and New thread behavior while retaining Shift+click coverage",
       "files": ["apps/web/src/components/Sidebar.browser.test.tsx"]
     },

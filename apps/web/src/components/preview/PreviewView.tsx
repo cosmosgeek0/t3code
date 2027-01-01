@@ -85,6 +85,8 @@ import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
+import { useChromeBookmarks } from "./ChromeBookmarks";
+import { BrowserBookmarks, BrowserProfile } from "./BrowserToolbar";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
@@ -305,6 +307,12 @@ export function PreviewView({
   // IPC interprets undefined profile ids as all profiles.
   const activeProfileId = snapshot?.profileId ?? DEFAULT_BROWSER_PROFILE_ID;
   const activeProfileName = previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+  const desktopToolbar = isElectron && !isServerTab;
+  const localProfile =
+    desktopToolbar &&
+    primaryEnvironmentId === threadRef.environmentId &&
+    (snapshot ? activeProfileId : browserDefaults.profileId) === DEFAULT_BROWSER_PROFILE_ID;
+  const bookmarks = useChromeBookmarks(threadRef, visible && localProfile);
   // Desktop and server browsers keep separate cookies under the same profile name.
   // Only the desktop app can show both.
   const hasTabInOtherBrowser =
@@ -1057,6 +1065,7 @@ export function PreviewView({
       className="flex min-h-0 flex-1 flex-col bg-background"
       data-thread-key={scopedThreadKey(threadRef)}
       data-preview-view
+      data-desktop-browser={desktopToolbar || undefined}
     >
       {pickActive && runtimeTabId && annotationVoice ? (
         <PreviewAnnotationSpeech
@@ -1096,8 +1105,19 @@ export function PreviewView({
             ? gt`Page didn't load. Pick is unavailable until the page renders`
             : undefined
         }
+        profileActions={desktopToolbar && <BrowserProfile name={activeProfileName} />}
+        bookmarkBar={
+          desktopToolbar && (
+            <BrowserBookmarks
+              entries={bookmarks}
+              thread={threadRef}
+              onOpen={(next) => void handleOpenServerUrl(next)}
+            />
+          )
+        }
         leadingActions={
-          activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
+          !desktopToolbar &&
+          (activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser) ? (
             <SharedTooltipTrigger
               render={<Badge variant="outline" className="max-w-28 shrink-0" />}
               label={profileLabel}
@@ -1215,9 +1235,7 @@ export function PreviewView({
         ) : null}
         {showEmptyState ? (
           <PreviewEmptyState
-            showBookmarks={
-              visible && !isServerTab && activeProfileId === DEFAULT_BROWSER_PROFILE_ID
-            }
+            bookmarks={bookmarks}
             loginImportProfileId={
               isServerTab ? null : snapshot ? activeProfileId : browserDefaults.profileId
             }

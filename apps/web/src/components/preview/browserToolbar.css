@@ -1,0 +1,270 @@
+/* Keep the desktop browser palette inside the two toolbars. Sites, other
+   surfaces and T3 theme preferences are independent. */
+[data-browser-tabs],
+[data-desktop-browser] form[data-surface-subheader] {
+  --browser-surface: #f5fafb;
+  --browser-ink: #22363d;
+  --browser-hover: #27495916;
+  --browser-trim: #cde7ee;
+  --browser-accent: #98ebff;
+  --browser-field: #dcecf0;
+  --browser-pill: #d2f6ff;
+  --browser-line: #20394122;
+  color: var(--browser-ink);
+  color-scheme: light;
+  @media (forced-colors: active) {
+    color: CanvasText;
+  }
+  & button:focus-visible {
+    outline: 2px solid #177bba;
+    outline-offset: -2px;
+  }
+  & button:enabled:hover {
+    background-color: var(--browser-hover);
+  }
+  & button {
+    color: inherit;
+  }
+}
+
+[data-browser-tabs] {
+  container: desktop-tabs / inline-size;
+  background: var(--browser-trim);
+  gap: 6px;
+  padding-inline-start: 7px;
+  & [data-browser-tab-picker] {
+    -webkit-app-region: no-drag;
+    border-radius: 9px;
+    background: var(--browser-pill);
+    width: 26px;
+    height: 26px;
+    flex: none;
+  }
+  & [data-active-tab] {
+    height: min(40px, calc(100% - 5px));
+    gap: 5px;
+    align-self: end;
+    max-width: 214px;
+    margin-top: 5px;
+    border-radius: 11px 11px 0 0;
+    padding-inline: 9px 6px;
+    font-size: 12px;
+    color: inherit;
+  }
+  & [data-active-tab="true"]:not([data-selected-tab]) {
+    min-width: min(170px, 32cqi);
+    background-color: var(--browser-surface);
+    &::before,
+    &::after {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset-block-end: 0;
+      height: 9px;
+      width: 8px;
+      background: radial-gradient(circle at 0 0, transparent 7px, var(--browser-surface) 7.7px);
+    }
+    &::before {
+      right: 100%;
+    }
+    &::after {
+      left: 100%;
+      transform: scaleX(-1);
+    }
+  }
+  & [data-active-tab="false"]:not([data-selected-tab]):hover {
+    background-color: var(--browser-hover);
+  }
+  & [data-active-tab="true"] button:has(.truncate) {
+    flex: 1;
+  }
+  & [data-right-panel-tab-list] {
+    padding-inline-start: 5px;
+  }
+  & [data-panel-actions] {
+    border-color: var(--browser-line);
+  }
+  & [data-panel-actions] button {
+    border-radius: 50%;
+  }
+}
+/* All nine actions are also available from the existing + menu. */
+@container desktop-tabs (max-width: 480px) {
+  [data-browser-tabs] [data-panel-actions] {
+    display: none;
+  }
+  [data-browser-tabs] [data-active-tab] {
+    max-width: 150px;
+  }
+}
+
+[data-desktop-browser] > .relative:has(> form[data-surface-subheader]) {
+  container: desktop-address / inline-size;
+  flex: none;
+}
+
+[data-desktop-browser] form[data-surface-subheader] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 3px;
+  row-gap: 0;
+  height: auto;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: 5px 7px 3px;
+  background: var(--browser-surface);
+  border-bottom: 1px solid var(--browser-line);
+  font-size: 12px;
+  & [role="group"] button,
+  & > button:not([data-browser-profile]) {
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  & [data-browser-round],
+  & [data-browser-profile],
+  & [data-browser-bookmark-strip] > button {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    gap: 5px;
+    height: 26px;
+    line-height: 1.1;
+    user-select: none;
+    color: inherit;
+  }
+  & [data-browser-round] {
+    width: 26px;
+  }
+  & [data-browser-round] svg,
+  & [data-browser-profile] svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+  & [data-slot="input-group"] {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
+    border-radius: 18px;
+    background: var(--browser-field);
+    border: 0;
+    box-shadow: none;
+    margin: 0 3px;
+    gap: 0;
+    padding: 0 4px;
+    color: inherit;
+    &::before,
+    &::after {
+      display: none;
+    }
+    &:has(input:focus) {
+      background: white;
+      outline: 2px solid #2784b4;
+    }
+    & input[data-preview-url-input] {
+      min-width: 0;
+      height: 28px;
+      padding-inline: 10px;
+      color: #172429;
+      font-size: 13px;
+      text-overflow: ellipsis;
+      &::placeholder {
+        color: #47646d;
+      }
+    }
+    & [data-slot="input-group-addon"] {
+      padding: 0;
+      margin: 0;
+      color: inherit;
+    }
+  }
+  & [data-browser-profile] {
+    max-width: 105px;
+    padding: 0 9px 0 5px;
+    background-color: var(--browser-accent);
+    margin-inline-start: 3px;
+    height: 29px;
+    & svg {
+      width: 19px;
+      height: 19px;
+    }
+    &:hover {
+      background: #74e2fd;
+    }
+  }
+  & [data-browser-break] {
+    flex: 0 0 100%;
+    height: 3px;
+  }
+  & [data-browser-bookmarks] {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    min-width: 0;
+    padding-inline-start: 4px;
+    border-inline-end: 1px solid var(--browser-line);
+  }
+  & [data-browser-bookmark-strip] {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: clip;
+    & > button {
+      padding-inline: 7px;
+      max-width: 136px;
+    }
+  }
+  & [data-browser-overflow] {
+    flex: none;
+    width: 26px;
+    height: 26px;
+  }
+}
+
+[data-browser-favicon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #345260;
+}
+
+@container desktop-address (max-width: 560px) {
+  [data-desktop-browser] form[data-surface-subheader] {
+    gap: 0 2px;
+    & [data-browser-profile] {
+      width: 28px;
+      padding: 0;
+    }
+    & [data-browser-profile] span {
+      display: none;
+    }
+  }
+}
+
+@container desktop-address (max-width: 410px) {
+  [data-desktop-browser] form[data-surface-subheader] {
+    padding-inline: 4px;
+    gap: 0;
+    & [data-browser-round] {
+      width: 23px;
+    }
+    & [data-slot="input-group"] {
+      margin-inline: 1px;
+    }
+    & [role="group"] {
+      gap: 0;
+    }
+  }
+}

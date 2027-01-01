@@ -48,6 +48,8 @@ interface Props {
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
   pickDisabledReason?: string | undefined;
+  profileActions?: ReactNode;
+  bookmarkBar?: ReactNode;
   trailingActions?: ReactNode;
   leadingActions?: ReactNode;
 }
@@ -78,6 +80,8 @@ export function PreviewChromeRow({
   pickActive,
   pickDisabled,
   pickDisabledReason,
+  profileActions,
+  bookmarkBar,
   trailingActions,
   leadingActions,
 }: Props) {
@@ -226,6 +230,14 @@ export function PreviewChromeRow({
             </InputGroupAddon>
           ) : null}
         </InputGroup>
+        {profileActions}
+        {bookmarkBar && (
+          <>
+            {trailingActions}
+            <span data-browser-break aria-hidden />
+            {bookmarkBar}
+          </>
+        )}
 
         {onPickElement ? (
           <SharedTooltipTrigger
@@ -299,7 +311,7 @@ export function PreviewChromeRow({
             <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
           </SharedTooltipTrigger>
         ) : null}
-        {trailingActions}
+        {!bookmarkBar && trailingActions}
       </form>
       <div
         aria-hidden

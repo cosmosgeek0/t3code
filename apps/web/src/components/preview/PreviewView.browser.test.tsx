@@ -228,6 +228,7 @@ import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
 import { ChromeBookmarks, chromeBookmarks } from "./ChromeBookmarks";
+import { BrowserBookmarks } from "./BrowserToolbar";
 import { ToastProvider } from "~/components/ui/toast";
 import { ComposerHandleContext } from "~/composerHandleContext";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
@@ -317,6 +318,32 @@ it("shows searchable Chrome favorites in order without navigating until selected
   await expect.element(screen.getByRole("button", { name: "Home" })).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Project 5" }).click();
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://project-5.test/");
+});
+
+it("keeps overflow bookmarks accessible and opens only the chosen URL", async () => {
+  const entries = chromeBookmarks(
+    JSON.stringify({
+      roots: {
+        bookmark_bar: {
+          children: [
+            { type: "url", name: "", url: "https://icon.test" },
+            { type: "url", name: "Documentation", url: "https://docs.test/start" },
+          ],
+        },
+      },
+    }),
+  );
+  expect(entries[0]?.iconOnly).toBe(true);
+  const onOpen = vi.fn();
+  await using screen = await render(
+    <div style={{ width: 1 }}>
+      <BrowserBookmarks entries={entries} thread={TEST_THREAD_REF} onOpen={onOpen} />
+    </div>,
+  );
+  await screen.getByRole("button", { name: "More bookmarks" }).click();
+  expect(onOpen).not.toHaveBeenCalled();
+  await page.getByRole("menuitem", { name: "Documentation" }).click();
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://docs.test/start");
 });
 
 it("offers Chrome's logins only on the start tab of this computer's own browser", async () => {

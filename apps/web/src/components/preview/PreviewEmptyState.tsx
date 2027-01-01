@@ -8,7 +8,7 @@ import type { BrowserHistoryEntry } from "~/browserHistoryStore";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { DiscoveryList } from "../ui/discovery-list";
 
-import { ChromeBookmarks, useChromeBookmarks } from "./ChromeBookmarks";
+import { type Bookmark, ChromeBookmarks } from "./ChromeBookmarks";
 import { ChromeLoginImport } from "./ChromeLoginImport";
 import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
@@ -22,7 +22,7 @@ interface Props {
   onRemoveRecent: (url: string) => void;
   onOpenUrl: (url: string) => void;
   openDisabled: boolean;
-  showBookmarks?: boolean;
+  bookmarks: readonly Bookmark[];
   loginImportProfileId?: string | null;
 }
 
@@ -34,10 +34,9 @@ export function PreviewEmptyState({
   onRemoveRecent,
   onOpenUrl,
   openDisabled,
-  showBookmarks = false,
+  bookmarks,
   loginImportProfileId = null,
 }: Props) {
-  const bookmarks = useChromeBookmarks(threadRef, showBookmarks);
   const servers = useDiscoveredLocalServers({
     environmentId,
     configuredUrls,
@@ -71,6 +70,7 @@ export function PreviewEmptyState({
   return (
     <div className="scrollbar-gutter-both flex h-full min-h-0 overflow-y-auto px-5 py-8">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+        <ChromeLoginImport environmentId={environmentId} profileId={loginImportProfileId} />
         {bookmarks.length > 0 && (
           <ChromeBookmarks
             entries={bookmarks}
@@ -79,7 +79,6 @@ export function PreviewEmptyState({
             disabled={openDisabled}
           />
         )}
-        <ChromeLoginImport environmentId={environmentId} profileId={loginImportProfileId} />
         {recents.length > 0 ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
