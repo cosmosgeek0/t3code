@@ -68,6 +68,10 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/settings/ReadAloudSettingsSection.tsx` | 7         | The import; `const chatGpt = useChatGptVoiceSetting(settings.provider)`; then one line each: `{...chatGpt.select}` after the provider picker's `value`, `if (chatGpt.picked(value, change)) return;` first in its handler, `{chatGpt.value}` first inside its `<SelectValue>`, `{chatGpt.item}` after the "System voices" entry, `{chatGpt.row}` directly before the Voice row. |
 | `components/sidebar/SidebarChrome.tsx`             | 2         | The import and `<InterfaceUpdateNotice />` in the sidebar footer.                                                                                                                                                                                                                                                                                                               |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
+| `components/ChatView.tsx` | 5 | Pass the project, draft routing and thread state to the machine menu. |
+| `components/chat/ChatComposer.tsx` | 4 | Offer the machine choice in the composer. |
+| `components/chat/ComposerAttachmentStrip.tsx` | 5 | Show Machine alongside Files, Folder and Secret. |
+| `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 
 Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every element after
 it inside the picker's closed face, and `{chatGpt.row}` hides the one element after it, which

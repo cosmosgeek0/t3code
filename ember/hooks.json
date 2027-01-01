@@ -25,6 +25,26 @@
       "file": "apps/web/src/components/sidebar/SidebarUpdatePill.tsx",
       "lines": 2,
       "feature": "The question before an update the interface is not ready for"
+    },
+    {
+      "file": "apps/web/src/components/ChatView.tsx",
+      "lines": 5,
+      "feature": "Pass the project, draft routing and thread state to the machine menu"
+    },
+    {
+      "file": "apps/web/src/components/chat/ChatComposer.tsx",
+      "lines": 4,
+      "feature": "Offer the machine choice in the composer"
+    },
+    {
+      "file": "apps/web/src/components/chat/ComposerAttachmentStrip.tsx",
+      "lines": 5,
+      "feature": "Show Machine alongside Files, Folder and Secret"
+    },
+    {
+      "file": "apps/web/src/components/chat/ThreadHandoffDialog.tsx",
+      "lines": 2,
+      "feature": "Explain why connected machines without a link cannot take a thread"
     }
   ],
   "carried": [
