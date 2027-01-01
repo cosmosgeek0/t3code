@@ -97,6 +97,12 @@ jobs:
           src/components/settings/ChatGptVoiceSetting.browser.test.tsx
           src/components/sidebar/InterfaceUpdateNotice.browser.test.tsx
 
+      - name: Test sidebar Home and the destination picker
+        working-directory: apps/web
+        run: >-
+          vp test run src/components/Sidebar.browser.test.tsx src/components/CommandPalette.browser.test.tsx
+          -t 'sidebar header new thread|numbers filtered New thread'
+
       - name: Test the fixes carried here
         run: |
           (cd packages/client-runtime && vp test run src/readAloud.test.ts)

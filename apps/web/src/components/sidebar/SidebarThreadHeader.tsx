@@ -19,6 +19,7 @@ import {
   searchResultElementId,
   type SearchHighlight,
 } from "./SidebarSearchResults";
+import { useThreadHome } from "./useThreadHome";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
@@ -58,6 +59,7 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
+  const home = useThreadHome(onNewThread, newThreadDisabled);
   const newThreadLabel = newThreadShortcutLabel
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
@@ -93,6 +95,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        <SidebarHeaderIconButton {...home.button} />
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
@@ -112,6 +115,7 @@ export function SidebarThreadHeader({
           }
           disabled={newThreadDisabled}
           onClick={onNewThread}
+          {...home.newThread}
         >
           <SquarePenIcon />
         </SidebarHeaderIconButton>

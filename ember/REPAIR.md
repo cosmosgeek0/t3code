@@ -55,7 +55,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
 `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
-`components/sidebar/InterfaceUpdateNotice*.tsx`.
+`components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`.
 
 **Hooks** are the only lines of ours inside official files. Each is one added line that calls
 into our own files. No official line is changed or removed. `ember/hooks.json` lists them and
@@ -67,6 +67,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `speech/readAloud.ts`                              | 3         | The import; in the function that makes speech, `if (chatGptReads(settings)) return chatGptReading(...)` as its first line; after the player is made, `installChatGptVoice(readAloudController, ...)`.                                                                                                                                                                           |
 | `components/settings/ReadAloudSettingsSection.tsx` | 7         | The import; `const chatGpt = useChatGptVoiceSetting(settings.provider)`; then one line each: `{...chatGpt.select}` after the provider picker's `value`, `if (chatGpt.picked(value, change)) return;` first in its handler, `{chatGpt.value}` first inside its `<SelectValue>`, `{chatGpt.item}` after the "System voices" entry, `{chatGpt.row}` directly before the Voice row. |
 | `components/sidebar/SidebarChrome.tsx`             | 2         | The import and `<InterfaceUpdateNotice />` in the sidebar footer.                                                                                                                                                                                                                                                                                                               |
+| `components/sidebar/SidebarThreadHeader.tsx`       | 4         | Import and call useThreadHome, render Home and apply the New thread button props.                                                                                                                                                                                                                                                                                               |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
 
 Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every element after

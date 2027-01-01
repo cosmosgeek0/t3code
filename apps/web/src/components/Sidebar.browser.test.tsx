@@ -111,8 +111,10 @@ function project(id: string): Project {
 
 describe("sidebar header new thread", () => {
   it.each([
+    { mode: "normal", count: 0, shift: false, picker: true },
     { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 1, shift: false, picker: false },
+    { mode: "boring", count: 1, shift: false, picker: true },
+    { mode: "boring", count: 1, shift: true, picker: false },
   ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
@@ -121,11 +123,11 @@ describe("sidebar header new thread", () => {
       ...DEFAULT_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
     });
-    const projects = [project("active"), project("idle")].slice(0, scenario.count);
-    const currentProjectRef = {
-      environmentId: projects[0]!.environmentId,
-      projectId: projects[0]!.id,
-    };
+    const active = project("active");
+    const projects = [active, project("idle")].slice(0, scenario.count);
+    const currentProjectRef = scenario.count
+      ? scopeProjectRef(active.environmentId, active.id)
+      : null;
     const startThread = vi.fn().mockResolvedValue(null);
     vi.mocked(useProjects).mockReturnValue(projects);
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -143,6 +145,11 @@ describe("sidebar header new thread", () => {
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
+
+    await userEvent.click(screen.getByRole("button", { name: "Home", exact: true }));
+    expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
+    expect(startThread).not.toHaveBeenCalled();
+    vi.mocked(openCommandPalette).mockClear();
 
     await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
