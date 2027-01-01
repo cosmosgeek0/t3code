@@ -40,7 +40,6 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
-import { CHATGPT_VOICE_LABEL, useChatGptVoiceChoice } from "../../speech/chatGptVoice";
 import { readAloudController } from "../../speech/readAloud";
 import {
   CheckIcon,
@@ -74,7 +73,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useCloudRead } from "./CloudVoiceConfiguration";
 import { CatalogCombobox } from "./CatalogCombobox";
-import { ChatGptAccountRow } from "./ChatGptAccountRow";
+import { useChatGptVoiceSetting } from "./ChatGptVoiceSetting";
 import { ModelCatalogToolbar } from "./ModelCatalogToolbar";
 import { orderSpeechLanguages, useSpeechModelSizeFormatter } from "./SpeechModelComparison";
 import { preferredSpeechLanguages } from "../../speech/preferredSpeechLanguages";
@@ -570,9 +569,6 @@ function LocalSpeechModelBrowser({
   );
 }
 
-/** The provider picker's value for ChatGPT, which no saved provider or environment id equals. */
-const CHATGPT_VOICE_SOURCE = "chatgpt";
-
 /** The device's read-aloud choice, which a project or checkout scope can't change. */
 function DeviceSelectionLock({ children }: { children: ReactNode }) {
   const { reason } = useSettingsControlLock({ devicePreference: true });
@@ -625,13 +621,9 @@ export function ReadAloudSettingsSection() {
     readAloudController.getSnapshot,
   );
   const remote = settings.provider !== "off" && settings.provider !== "system";
-  const [chatGptVoiceChosen, setChatGptVoiceChosen] = useChatGptVoiceChoice();
-  // ChatGPT is saved as a system voice, so only that choice can carry it.
-  const chatGptVoice = chatGptVoiceChosen && settings.provider === "system";
-  const change = (patch: Partial<ReadAloudSettings>, withChatGptVoice = false) => {
+  const chatGpt = useChatGptVoiceSetting(settings.provider);
+  const change = (patch: Partial<ReadAloudSettings>) => {
     readAloudController.stop();
-    // Choosing any provider replaces ChatGPT, as it replaces every other one.
-    if (patch.provider !== undefined) setChatGptVoiceChosen(withChatGptVoice);
     void updateClientSettings({ readAloud: { ...settings, ...patch } });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The browser loads its installed voices asynchronously.
@@ -679,11 +671,7 @@ export function ReadAloudSettingsSection() {
           id: voice,
           name: modelEntry?.voiceNames?.[voice] ?? voice,
         }));
-  const source = chatGptVoice
-    ? CHATGPT_VOICE_SOURCE
-    : remote
-      ? `${settings.provider}:${settings.environmentId}`
-      : settings.provider;
+  const source = remote ? `${settings.provider}:${settings.environmentId}` : settings.provider;
   const cloudProvider =
     remote && settings.provider !== "local"
       ? (settings.provider as CloudSpeechSynthesisProvider)
@@ -723,15 +711,12 @@ export function ReadAloudSettingsSection() {
               <DeviceSelectionLock>
                 <Select
                   value={source}
+                  {...chatGpt.select}
                   onValueChange={(value) => {
                     if (!value) return;
+                    if (chatGpt.picked(value, change)) return;
                     if (value === "off" || value === "system")
                       change({ provider: value, environmentId: null, model: "", voice: "" });
-                    else if (value === CHATGPT_VOICE_SOURCE)
-                      change(
-                        { provider: "system", environmentId: null, model: "", voice: "" },
-                        true,
-                      );
                     else {
                       const [provider, ...rest] = value.split(":");
                       const environment = environments.find(
@@ -759,6 +744,7 @@ export function ReadAloudSettingsSection() {
                     className="w-auto min-w-0 max-w-72"
                   >
                     <SelectValue>
+                      {chatGpt.value}
                       <span className="flex min-w-0 items-center gap-2">
                         {settings.provider === "local" ? (
                           <EnvironmentMachineIcon
@@ -769,9 +755,7 @@ export function ReadAloudSettingsSection() {
                             className="size-4"
                           />
                         ) : (
-                          <SpeechProviderIcon
-                            provider={chatGptVoice ? "openai" : settings.provider}
-                          />
+                          <SpeechProviderIcon provider={settings.provider} />
                         )}
                         <span className="truncate">
                           {settings.provider === "local" ? (
@@ -787,8 +771,6 @@ export function ReadAloudSettingsSection() {
                                 </Var>
                               </span>
                             </T>
-                          ) : chatGptVoice ? (
-                            CHATGPT_VOICE_LABEL
                           ) : settings.provider === "system" ? (
                             gt`System voices`
                           ) : (
@@ -815,12 +797,7 @@ export function ReadAloudSettingsSection() {
                           {gt`System voices`}
                         </span>
                       </SelectItem>
-                      <SelectItem value={CHATGPT_VOICE_SOURCE}>
-                        <span className="flex items-center gap-2">
-                          <SpeechProviderIcon provider="openai" />
-                          {CHATGPT_VOICE_LABEL}
-                        </span>
-                      </SelectItem>
+                      {chatGpt.item}
                     </SelectGroup>
                     {environments.length > 0 && (
                       <SelectGroup>
@@ -957,9 +934,8 @@ export function ReadAloudSettingsSection() {
               }
             />
           )}
-          {chatGptVoice && <ChatGptAccountRow />}
-          {/* ChatGPT speaks in the voice chosen in its own account. */}
-          {((settings.provider === "system" && !chatGptVoice) ||
+          {chatGpt.row}
+          {(settings.provider === "system" ||
             (catalog.supportsVoiceSelection && catalog.models.length > 0)) && (
             <SettingsRow
               title={gt({ context: "the speaker voice used to read text aloud" })`Voice`}

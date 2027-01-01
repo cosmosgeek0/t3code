@@ -20,18 +20,26 @@ const AUTO = "";
  */
 export function ChatGptAccountRow({
   load = emberAccounts,
+  className,
 }: {
   readonly load?: typeof emberAccounts;
+  readonly className?: string;
 }) {
   // What Ember needs of T3 to start: its settings, which name the Codex accounts, and leave to
   // open a terminal. On a fresh page both arrive after this row shows; it then lists anew.
   const host = usePrimaryEnvironment();
   const mayStart = useEnvironmentScope(host?.environmentId ?? null, AuthTerminalOperateScope);
   const ready = mayStart && Boolean(host?.serverConfig?.homeDirectory);
-  return <AccountRow key={String(ready)} load={load} />;
+  return <AccountRow key={String(ready)} load={load} className={className} />;
 }
 
-function AccountRow({ load }: { readonly load: typeof emberAccounts }) {
+function AccountRow({
+  load,
+  className,
+}: {
+  readonly load: typeof emberAccounts;
+  readonly className: string | undefined;
+}) {
   const [choice, setChoice] = useChatGptAccountChoice();
   const spokeWith = useSyncExternalStore(chatGptSpokeWith.subscribe, chatGptSpokeWith.get);
   const [listed, setListed] = useState<
@@ -74,6 +82,7 @@ function AccountRow({ load }: { readonly load: typeof emberAccounts }) {
               : COPY.reads((chosen ?? next).name);
   return (
     <SettingsRow
+      className={className}
       title={COPY.row}
       devicePreference
       description={line}

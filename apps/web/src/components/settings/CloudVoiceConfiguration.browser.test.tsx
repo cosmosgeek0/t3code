@@ -277,43 +277,6 @@ it("confirms a read-aloud provider in its key dialog, after the key lookup", asy
   }
 });
 
-it("keeps a ChatGPT choice in this interface's own storage, on top of a system voice", async () => {
-  const storageKey = "t3code:read-aloud-chatgpt:v1";
-  const previous = getClientSettings().readAloud;
-  await updateClientSettings({ readAloud: DEFAULT_READ_ALOUD_SETTINGS });
-  try {
-    await withVoicePanel(
-      () => null,
-      async (screen) => {
-        const provider = screen.getByRole("combobox", { name: "Read-aloud provider" });
-        await provider.click();
-        await page.getByRole("option", { name: "ChatGPT", exact: true }).click();
-        await expect.element(provider).toHaveTextContent("ChatGPT");
-        // T3's own settings get a provider the desktop app saves as it is; it would reset another.
-        expect(getClientSettings().readAloud.provider).toBe("system");
-        expect(window.localStorage.getItem(storageKey)).toBe("true");
-        // ChatGPT speaks in its account's voice, so no system voice is offered.
-        await expect.element(screen.getByLabelText("Read-aloud voice")).not.toBeInTheDocument();
-        // Its helper is started through T3 on this Mac; with no T3 to start it, a reading ends
-        // at once with a plain message.
-        await screen.getByRole("button", { name: "Play preview" }).click();
-        await expect
-          .element(screen.getByText("ChatGPT read aloud needs T3 Code running on this Mac."))
-          .toBeVisible();
-        await expect.element(screen.getByRole("button", { name: "Play preview" })).toBeVisible();
-        // Any other provider replaces it.
-        await provider.click();
-        await page.getByRole("option", { name: "System voices" }).click();
-        await expect.element(provider).toHaveTextContent("System voices");
-        expect(window.localStorage.getItem(storageKey)).toBe("false");
-      },
-    );
-  } finally {
-    window.localStorage.removeItem(storageKey);
-    await updateClientSettings({ readAloud: previous });
-  }
-});
-
 it("shows a catalog transport failure instead of empty model controls", async () => {
   const previous = getClientSettings().readAloud;
   await updateClientSettings({

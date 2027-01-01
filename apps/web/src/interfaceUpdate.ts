@@ -27,6 +27,7 @@ const UPDATER = ".agents/t3-interface/ember/interface_update.py";
 const STATUS_URL = "/interface-update.json";
 // Kept for this launch of T3 only: a new launch may try again.
 const ATTEMPT_KEY = "t3code:interface-update:v1";
+const START_AFTER_MS = 10_000;
 const LOOK_EVERY_MS = 30_000;
 const STATUS_EVERY_MS = 3_000;
 // GitHub may have to build the interface first, which takes minutes.
@@ -129,6 +130,10 @@ export function matchInterfaceToApp() {
       busy = false;
     }
   };
-  const timer = setInterval(() => void look(), LOOK_EVERY_MS);
-  void look();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  // Long after startup, which it must not slow down.
+  setTimeout(() => {
+    timer = setInterval(() => void look(), LOOK_EVERY_MS);
+    void look();
+  }, START_AFTER_MS);
 }
