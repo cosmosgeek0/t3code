@@ -53,7 +53,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 
 **Our own files** can be changed freely. They are everything in `ember/`, the two
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
-`hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
+`agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`.
 
@@ -69,6 +69,13 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/sidebar/SidebarChrome.tsx`             | 2         | The import and `<InterfaceUpdateNotice />` in the sidebar footer.                                                                                                                                                                                                                                                                                                               |
 | `components/sidebar/SidebarThreadHeader.tsx`       | 4         | Import and call useThreadHome, render Home and apply the New thread button props.                                                                                                                                                                                                                                                                                               |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
+| `components/Sidebar.tsx` | 2 | Open subagents beside the current thread. |
+| `components/ThreadContextChip.tsx` | 4 | Open subagents beside the current thread. |
+| `components/ThreadNotificationCoordinator.tsx` | 3 | Open subagents beside the current thread. |
+| `components/chat/LinkedThreadPane.tsx` | 3 | Open subagents beside the current thread. |
+| `components/chat/McpAppFrame.tsx` | 3 | Open subagents beside the current thread. |
+| `components/chat/useThreadLifecycle.tsx` | 2 | Open subagents beside the current thread. |
+| `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
 
 Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every element after
 it inside the picker's closed face, and `{chatGpt.row}` hides the one element after it, which

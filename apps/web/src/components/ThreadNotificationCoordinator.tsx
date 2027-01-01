@@ -1,3 +1,4 @@
+import { openAgentPanel } from "~/agentPanel";
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -310,6 +311,7 @@ export function startThreadNotifications(
     if (revealThreadPopout(threadRef)) return;
     if (focusBrowser) window.focus();
     void window.desktopBridge?.revealWindow().catch(() => undefined);
+    if (openAgentPanel(activeThread(), threadRef)) return;
     const entry = watched.get(environmentId);
     // A notification can launch the app before this environment connects.
     const thread =
@@ -468,6 +470,7 @@ export function startThreadNotifications(
           onClick: () => {
             toastManager.close(toastId);
             if (revealThreadPopout(threadRef)) return;
+            if (openAgentPanel(activeThread(), threadRef)) return;
             openThread();
           },
         },

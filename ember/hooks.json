@@ -30,6 +30,41 @@
       "file": "apps/web/src/components/sidebar/SidebarUpdatePill.tsx",
       "lines": 2,
       "feature": "The question before an update the interface is not ready for"
+    },
+    {
+      "file": "apps/web/src/components/Sidebar.tsx",
+      "lines": 2,
+      "feature": "Open subagents beside the current thread, including on linked machines"
+    },
+    {
+      "file": "apps/web/src/components/ThreadContextChip.tsx",
+      "lines": 4,
+      "feature": "Open subagents beside the current thread, including on linked machines"
+    },
+    {
+      "file": "apps/web/src/components/ThreadNotificationCoordinator.tsx",
+      "lines": 3,
+      "feature": "Open subagents beside the current thread, including on linked machines"
+    },
+    {
+      "file": "apps/web/src/components/chat/LinkedThreadPane.tsx",
+      "lines": 3,
+      "feature": "Open subagents beside the current thread, including on linked machines"
+    },
+    {
+      "file": "apps/web/src/components/chat/McpAppFrame.tsx",
+      "lines": 3,
+      "feature": "Open subagents beside the current thread, including on linked machines"
+    },
+    {
+      "file": "apps/web/src/components/chat/useThreadLifecycle.tsx",
+      "lines": 2,
+      "feature": "Open subagents beside the current thread, including on linked machines"
+    },
+    {
+      "file": "apps/web/src/state/linkedThreadView.ts",
+      "lines": 3,
+      "feature": "Open subagents beside the current thread, including on linked machines"
     }
   ],
   "carried": [
