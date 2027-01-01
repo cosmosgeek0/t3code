@@ -8,8 +8,6 @@ import type { BrowserHistoryEntry } from "~/browserHistoryStore";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { DiscoveryList } from "../ui/discovery-list";
 
-import { type Bookmark, ChromeBookmarks } from "./ChromeBookmarks";
-import { ChromeLoginImport } from "./ChromeLoginImport";
 import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
 import { useDiscoveredLocalServers } from "./useDiscoveredLocalServers";
@@ -22,8 +20,6 @@ interface Props {
   onRemoveRecent: (url: string) => void;
   onOpenUrl: (url: string) => void;
   openDisabled: boolean;
-  bookmarks: readonly Bookmark[];
-  loginImportProfileId?: string | null;
 }
 
 export function PreviewEmptyState({
@@ -34,8 +30,6 @@ export function PreviewEmptyState({
   onRemoveRecent,
   onOpenUrl,
   openDisabled,
-  bookmarks,
-  loginImportProfileId = null,
 }: Props) {
   const servers = useDiscoveredLocalServers({
     environmentId,
@@ -47,7 +41,7 @@ export function PreviewEmptyState({
     if (recents.length === 8) break;
   }
 
-  if (!bookmarks.length && servers.length === 0 && recents.length === 0) {
+  if (servers.length === 0 && recents.length === 0) {
     return (
       <Empty>
         <EmptyMedia variant="icon">
@@ -62,7 +56,6 @@ export function PreviewEmptyState({
             here automatically.
           </T>
         </EmptyDescription>
-        <ChromeLoginImport environmentId={environmentId} profileId={loginImportProfileId} />
       </Empty>
     );
   }
@@ -70,15 +63,6 @@ export function PreviewEmptyState({
   return (
     <div className="scrollbar-gutter-both flex h-full min-h-0 overflow-y-auto px-5 py-8">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-        <ChromeLoginImport environmentId={environmentId} profileId={loginImportProfileId} />
-        {bookmarks.length > 0 && (
-          <ChromeBookmarks
-            entries={bookmarks}
-            thread={threadRef}
-            onOpen={onOpenUrl}
-            disabled={openDisabled}
-          />
-        )}
         {recents.length > 0 ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">

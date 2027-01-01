@@ -88,6 +88,7 @@ import { PreviewChromeRow } from "./PreviewChromeRow";
 import { useChromeBookmarks } from "./ChromeBookmarks";
 import { BrowserBookmarks, BookmarkSearch, BrowserProfile, StartMenu } from "./BrowserToolbar";
 import { PreviewEmptyState } from "./PreviewEmptyState";
+import { ChromeLoginImport } from "./ChromeLoginImport";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
@@ -1067,6 +1068,12 @@ export function PreviewView({
       data-preview-view
       data-desktop-browser={desktopToolbar || undefined}
     >
+      {visible && !isServerTab && (tabId === null || snapshot !== null) && (
+        <ChromeLoginImport
+          environmentId={threadRef.environmentId}
+          profileId={snapshot ? activeProfileId : browserDefaults.profileId}
+        />
+      )}
       {pickActive && runtimeTabId && annotationVoice ? (
         <PreviewAnnotationSpeech
           key={annotationVoice.sessionId}
@@ -1262,10 +1269,6 @@ export function PreviewView({
         ) : null}
         {showEmptyState ? (
           <PreviewEmptyState
-            bookmarks={bookmarks}
-            loginImportProfileId={
-              isServerTab ? null : snapshot ? activeProfileId : browserDefaults.profileId
-            }
             threadRef={threadRef}
             environmentId={threadRef.environmentId}
             configuredUrls={configuredUrls}

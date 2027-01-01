@@ -134,6 +134,64 @@
     height: 18px;
   }
 }
+/* Import belongs to the tab strip, outside its horizontal scroller. */
+[data-browser-tabs] [data-browser-import] {
+  position: relative;
+  margin-inline: 4px;
+  & > button {
+    background: var(--browser-surface);
+    border: 1px solid var(--browser-line);
+    border-radius: 999px;
+    padding-inline: 12px;
+    height: 27px;
+    color: var(--browser-ink);
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+    &:enabled:hover {
+      background: var(--browser-pill);
+    }
+  }
+  & > [role="status"] {
+    position: absolute;
+    z-index: 20;
+    inset-inline-end: 0;
+    top: calc(100% + 6px);
+    width: max-content;
+    max-width: min(300px, 54cqi);
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--browser-line);
+    background: var(--browser-surface);
+    color: var(--browser-ink);
+    box-shadow: 0 3px 12px #132e391c;
+    pointer-events: none;
+    &:not([data-running]) {
+      animation: browser-import-dismiss 0s 7s forwards;
+    }
+  }
+  &:hover > [role="status"] {
+    animation: none;
+  }
+}
+
+@keyframes browser-import-dismiss {
+  to {
+    visibility: hidden;
+  }
+}
+@container desktop-tabs (max-width: 480px) {
+  [data-browser-tabs] [data-browser-import] {
+    margin-inline: 0;
+    & > button {
+      padding-inline: 8px;
+    }
+  }
+  /* The tab picker still lists all tabs. Preserve space for the active tab and +. */
+  [data-browser-tabs] [data-browser-new-tab] + [role="group"] {
+    display: none;
+  }
+}
 @container desktop-tabs (max-width: 480px) {
   [data-browser-tabs] [data-active-tab] {
     max-width: min(182px, 42cqi);

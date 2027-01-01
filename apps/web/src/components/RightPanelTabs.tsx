@@ -67,6 +67,7 @@ import {
 
 import { isElectron } from "~/env";
 import "./preview/browserToolbar.css";
+import { BrowserImportTarget } from "./preview/ChromeLoginImport";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
@@ -1338,6 +1339,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const allTabsLabel = "All panel tabs";
   const browserTabs = isElectron && focusedSurface?.kind === "preview";
+  const [importTarget, setImportTarget] = useState<HTMLDivElement | null>(null);
   const directTab = props.browserAvailable && (isElectron || focusedSurface?.kind === "preview");
   const newTabLabel = "New browser tab";
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
@@ -2093,6 +2095,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             </div>
           ) : null}
         </div>
+        {browserTabs && props.open !== false && (
+          <div
+            ref={setImportTarget}
+            data-browser-import-slot
+            className="shrink-0 empty:hidden [-webkit-app-region:no-drag]"
+          />
+        )}
         {props.layoutControls}
         {ownsDesktopTitleBar && !props.layoutControls ? (
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
@@ -2134,7 +2143,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             />
           )
         ) : (
-          props.children
+          <BrowserImportTarget.Provider value={importTarget}>
+            {props.children}
+          </BrowserImportTarget.Provider>
         )}
       </div>
     </PreviewPanelShell>

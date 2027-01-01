@@ -156,17 +156,13 @@
       ]
     },
     {
-      "what": "Show Chrome bookmarks in the local desktop browser start tab",
+      "what": "Check Chrome bookmarks in the browser bar and the searchable star menu",
       "commit": "bfcdb861",
-      "files": [
-        "apps/web/src/components/preview/PreviewEmptyState.tsx",
-        "apps/web/src/components/preview/PreviewView.browser.test.tsx"
-      ]
+      "files": ["apps/web/src/components/preview/PreviewView.browser.test.tsx"]
     },
     {
-      "what": "Import logins from Chrome in one click on the local desktop browser start tab",
+      "what": "Keep the confirmed Chrome import control in the active local browser toolbar",
       "files": [
-        "apps/web/src/components/preview/PreviewEmptyState.tsx",
         "apps/web/src/components/preview/PreviewView.browser.test.tsx",
         "apps/web/src/components/preview/PreviewView.tsx"
       ]

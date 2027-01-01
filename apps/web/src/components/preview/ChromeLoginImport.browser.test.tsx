@@ -20,7 +20,7 @@ const CHROME: BrowserImportSource = {
     { directory: "Default", name: "Me" },
   ],
 };
-const button = page.getByRole("button", { name: "Import logins from Chrome" });
+const button = page.getByRole("button", { name: "Import", exact: true });
 
 // The desktop app's side is always faked: no test reads a real browser.
 function fakeDesktop(consented: boolean) {
@@ -89,9 +89,7 @@ it("ignores old consent and leaves the browser alone on Cancel", async () => {
   await using screen = await render(control());
   await button.click();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect
-    .element(screen.getByRole("button", { name: "Import logins from Chrome", exact: true }))
-    .toBeEnabled();
+  await expect.element(screen.getByRole("button", { name: "Import", exact: true })).toBeEnabled();
   expect(importCookies).not.toHaveBeenCalled();
 });
 

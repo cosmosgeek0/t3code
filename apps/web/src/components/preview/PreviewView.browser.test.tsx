@@ -8,7 +8,7 @@ import {
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   FILL_PREVIEW_VIEWPORT,
 } from "@t3tools/contracts/preview";
-import { type ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -228,6 +228,7 @@ import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
 import { ChromeBookmarks, chromeBookmarks } from "./ChromeBookmarks";
+import { BrowserImportTarget } from "./ChromeLoginImport";
 import { BrowserBookmarks } from "./BrowserToolbar";
 import { ToastProvider } from "~/components/ui/toast";
 import { ComposerHandleContext } from "~/composerHandleContext";
@@ -367,23 +368,37 @@ it("keeps overflow bookmarks accessible and opens only the chosen URL", async ()
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://docs.test/start");
 });
 
-it("offers Chrome's logins only on the start tab of this computer's own browser", async () => {
+function TabWithToolbar() {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  return (
+    <ToastProvider>
+      <div ref={setHost} data-browser-import-slot />
+      <BrowserImportTarget.Provider value={host}>{view()}</BrowserImportTarget.Provider>
+    </ToastProvider>
+  );
+}
+
+it("keeps a single Import button in the local toolbar on blank and loaded tabs", async () => {
   const local = TEST_THREAD_REF.environmentId;
-  for (const [primaryEnvironmentId, serverTab, offered] of [
-    [local, false, 1],
-    ["another", false, 0],
-    [local, true, 0],
+  for (const [primaryEnvironmentId, serverTab, blank, offered] of [
+    [local, false, true, 1],
+    [local, false, false, 1],
+    ["another", false, true, 0],
+    [local, true, true, 0],
+    [local, true, false, 0],
   ] as const) {
     setup();
     mocks.primaryEnvironmentId = primaryEnvironmentId;
-    mocks.idleDesktopOverlay = true;
-    mocks.idleServerTab = serverTab;
-    mocks.idleDesktopTab = !serverTab;
-    await using screen = await render(<ToastProvider>{view()}</ToastProvider>);
-    await expect.element(screen.getByText("No preview yet")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Import logins from Chrome" }).elements(),
-    ).toHaveLength(offered);
+    mocks.idleDesktopOverlay = blank;
+    mocks.idleServerTab = blank && serverTab;
+    mocks.idleDesktopTab = blank && !serverTab;
+    mocks.streamedServerTab = !blank && serverTab;
+    await using screen = await render(<TabWithToolbar />);
+    if (blank) await expect.element(screen.getByText("No preview yet")).toBeVisible();
+    const buttons = screen.getByRole("button", { name: "Import", exact: true }).elements();
+    expect(buttons).toHaveLength(offered);
+    if (offered) expect(buttons[0]?.closest("[data-browser-import-slot]")).not.toBeNull();
+    expect(screen.getByText(/Chrome · Favorites/).elements()).toHaveLength(0);
   }
 });
 
