@@ -1,0 +1,70 @@
+{
+  "about": "Every place where this repository changes a file of official T3 Code. \"hooks\" are our own features: only added lines, each one calling into a file of our own. \"carried\" are fixes to official code itself, kept here until official T3 has them; they change official lines in place. ember/hooks.py check holds the repository to this list. See ember/REPAIR.md.",
+  "hooks": [
+    {
+      "file": "apps/web/src/appInit.tsx",
+      "lines": 1,
+      "feature": "Keeping the interface matched to T3 by itself (without it the interface has to be updated by hand)"
+    },
+    {
+      "file": "apps/web/src/speech/readAloud.ts",
+      "lines": 3,
+      "feature": "Reading aloud with the ChatGPT voice"
+    },
+    {
+      "file": "apps/web/src/components/settings/ReadAloudSettingsSection.tsx",
+      "lines": 7,
+      "feature": "Choosing the ChatGPT voice in Settings"
+    },
+    {
+      "file": "apps/web/src/components/sidebar/SidebarChrome.tsx",
+      "lines": 2,
+      "feature": "The interface notice in the sidebar"
+    },
+    {
+      "file": "apps/web/src/components/sidebar/SidebarUpdatePill.tsx",
+      "lines": 2,
+      "feature": "The question before an update the interface is not ready for"
+    }
+  ],
+  "carried": [
+    {
+      "what": "Fix Read Aloud skipping the main answer before a short follow-up",
+      "commit": "1bbffb34",
+      "files": [
+        "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
+        "apps/web/src/components/chat/MessagesTimeline.logic.ts",
+        "apps/web/src/components/chat/ReadAloudButton.tsx",
+        "apps/web/src/components/chat/TimelineAssistantRows.tsx",
+        "packages/client-runtime/src/readAloud.test.ts",
+        "packages/client-runtime/src/readAloud.ts"
+      ]
+    },
+    {
+      "what": "Keep Read Aloud playing when switching chats",
+      "commit": "e13e7af3",
+      "files": [
+        "apps/mobile/src/features/read-aloud/ReadAloudBar.tsx",
+        "apps/mobile/src/features/settings/ReadAloudSection.tsx",
+        "apps/mobile/src/features/threads/ThreadFeed.tsx",
+        "apps/mobile/src/i18n/translations/de.json",
+        "apps/mobile/src/i18n/translations/en.json",
+        "apps/mobile/src/i18n/translations/es.json",
+        "apps/mobile/src/i18n/translations/fr.json",
+        "apps/mobile/src/i18n/translations/ja.json",
+        "apps/mobile/src/i18n/translations/ko.json",
+        "apps/mobile/src/i18n/translations/pl.json",
+        "apps/mobile/src/i18n/translations/pt-BR.json",
+        "apps/mobile/src/i18n/translations/ru.json",
+        "apps/mobile/src/i18n/translations/sv.json",
+        "apps/mobile/src/i18n/translations/zh.json",
+        "apps/web/src/components/chat/ChatComposer.tsx",
+        "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
+        "apps/web/src/components/chat/MessagesTimeline.tsx",
+        "apps/web/src/components/chat/ReadAloudBar.tsx",
+        "packages/client-runtime/src/readAloud.test.ts",
+        "packages/client-runtime/src/readAloud.ts"
+      ]
+    }
+  ]
+}

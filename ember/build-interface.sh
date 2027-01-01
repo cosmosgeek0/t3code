@@ -8,6 +8,9 @@
 # version it takes that version's official code and puts this branch's own changes on top; when
 # they do not fit, it fails and packs nothing.
 #
+# A hook named in ember/off.json is left out: that official file is built as official T3 has it,
+# and build.json names the feature that is off, which the interface then says. See REPAIR.md.
+#
 # The result is in .t3/interface-build/out: t3-interface.tar.gz, its .sha256, and build.json.
 set -euo pipefail
 
@@ -39,6 +42,9 @@ commit=$(git rev-parse HEAD)
 work=$root/.t3/interface-build
 rm -rf "$work/out" "$work/t3-interface"
 mkdir -p "$work/out" "$work/t3-interface/ember"
+# The hooks left out of this build, as JSON and as one path a line.
+off=$(python3 "$root/ember/hooks.py" off)
+off_files=$(python3 -c 'import json,sys; print("\n".join(e["file"] for e in json.loads(sys.argv[1])))' "$off")
 
 source=$root
 if [ "$version" != "$contained" ]; then
@@ -54,11 +60,27 @@ if [ "$version" != "$contained" ]; then
   mkdir -p "$(git -C "$source" rev-parse --git-dir)/info"
   printf '/*\n!/.repos/\n' >"$(git -C "$source" rev-parse --git-dir)/info/sparse-checkout"
   git -C "$source" -c core.sparseCheckout=true checkout -q "v$version"
-  git diff --binary "$official" "$commit" | git -C "$source" apply --3way --index ||
+  # A hook that is switched off is not put on top: its file stays as official T3 has it.
+  excluded=()
+  while IFS= read -r file; do [ -z "$file" ] || excluded+=(":(exclude)$file"); done <<<"$off_files"
+  git diff --binary "$official" "$commit" -- . ${excluded[@]+"${excluded[@]}"} | git -C "$source" apply --3way --index ||
     fail "This branch's changes do not fit official T3 Code $version: an official change collides with one of ours."
 else
   echo "Building for $version, the newest official Nightly this branch contains."
+  if [ -n "$off_files" ]; then
+    # Built apart from the checkout, which keeps the hook's lines.
+    source=$work/source
+    git worktree remove --force "$source" 2>/dev/null || true
+    rm -rf "$source"
+    git worktree prune
+    git worktree add -q --detach --no-checkout "$source" "$commit"
+    mkdir -p "$(git -C "$source" rev-parse --git-dir)/info"
+    printf '/*\n!/.repos/\n' >"$(git -C "$source" rev-parse --git-dir)/info/sparse-checkout"
+    git -C "$source" -c core.sparseCheckout=true checkout -q "$commit"
+    while IFS= read -r file; do git -C "$source" checkout -q "$official" -- "$file"; done <<<"$off_files"
+  fi
 fi
+[ -z "$off_files" ] || echo "Left out of this build: $off_files"
 
 cd "$source"
 # On GitHub the repository's setup step provides vp, which brings its own pnpm.
@@ -76,7 +98,9 @@ cp -R apps/web/dist/. "$work/t3-interface/"
 # The helper and the updater travel inside the interface folder: this branch's own, whatever
 # version is built, so one move of the folder changes all three together.
 install -m 755 "$root/ember/ember_helper.py" "$root/ember/interface_update.py" "$work/t3-interface/ember/"
-printf '{"version":"%s","commit":"%s","built":"%s"}\n' "$version" "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+# The guides travel with them, so an agent on the Mac can read them before it has the repository.
+install -m 644 "$root/ember/README.md" "$root/ember/REPAIR.md" "$work/t3-interface/ember/"
+printf '{"version":"%s","commit":"%s","built":"%s","off":%s}\n' "$version" "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$off" \
   >"$work/t3-interface/build.json"
 cp "$work/t3-interface/build.json" "$work/out/build.json"
 COPYFILE_DISABLE=1 tar -C "$work" -czf "$work/out/t3-interface.tar.gz" t3-interface
