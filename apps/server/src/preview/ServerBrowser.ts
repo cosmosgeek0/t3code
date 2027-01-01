@@ -567,7 +567,7 @@ const READ_OPERATIONS: ReadonlySet<PreviewAutomationRequest["operation"]> = new 
   "waitFor",
 ]);
 
-const AGENT_TAB_LIMIT = 8;
+const AGENT_TAB_LIMIT = 30;
 const SERVER_TAB_LIMIT = 32;
 const AGENT_TAB_IDLE_MS = 30 * 60 * 1000;
 const IDLE_SWEEP_INTERVAL = "1 minute";

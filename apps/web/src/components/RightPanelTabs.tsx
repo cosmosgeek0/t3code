@@ -1994,6 +1994,42 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             </div>
           ) : null}
         </div>
+        {props.open !== false && props.activeSurfaceId !== null && canAddSurface ? (
+          <div
+            data-panel-actions
+            role="group"
+            aria-label={gt`Open a surface`}
+            className="flex max-w-[64%] shrink-0 items-center gap-0.5 overflow-x-auto border-s border-border/60 ps-1 [scrollbar-width:none] [-webkit-app-region:no-drag]"
+          >
+            {addSurfaceActions.map((action) => {
+              const Icon = action.icon;
+              const label = messages(action.label);
+              const preload =
+                action.available && "onPreload" in action ? action.onPreload : undefined;
+              return (
+                <SharedTooltipTrigger
+                  key={action.label}
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-micro"
+                      variant="ghost-muted"
+                      aria-label={`${label} (${action.shortcut})`}
+                      disabled={!action.available}
+                      className="shrink-0"
+                      onPointerEnter={preload}
+                      onFocus={preload}
+                      onClick={action.available ? action.onClick : undefined}
+                    />
+                  }
+                  label={action.available ? label : (action.disabledReason ?? label)}
+                >
+                  <Icon className="size-3.5" />
+                </SharedTooltipTrigger>
+              );
+            })}
+          </div>
+        ) : null}
         {props.layoutControls}
         {ownsDesktopTitleBar && !props.layoutControls ? (
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />

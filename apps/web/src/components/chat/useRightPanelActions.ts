@@ -241,12 +241,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       readThreadPreviewState(activeThreadRef),
       panelSurface?.kind === "preview" ? panelSurface.resourceId : null,
     );
-    if (tabId) {
-      useRightPanelStore.getState().openBrowser(activeThreadRef, tabId);
-      dockFloatingPreviewInPanel(activeThreadRef);
-    } else {
-      createBrowserSurface();
-    }
+    // A blank start page is a panel placeholder. Allocate a browser session only
+    // after navigation, so a quick look never leaves a spare session behind.
+    useRightPanelStore.getState().openBrowser(activeThreadRef, tabId);
+    dockFloatingPreviewInPanel(activeThreadRef);
   };
   const togglePreviewPanelStable = useStableCallback(togglePreviewPanel);
   const activateRightPanelSurface = (surface: RightPanelSurface) => {
@@ -282,6 +280,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (!activeThreadRef) return;
     if (rightPanelOpen) {
       closePreviewPanel();
+      return;
+    }
+    if (browserAvailable && canOperatePreview) {
+      togglePreviewPanel();
       return;
     }
     useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);

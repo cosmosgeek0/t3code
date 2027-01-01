@@ -65,6 +65,34 @@
         "packages/client-runtime/src/readAloud.test.ts",
         "packages/client-runtime/src/readAloud.ts"
       ]
+    },
+    {
+      "what": "Raise the per-agent browser tab limit to 30 (server build required)",
+      "commit": "e0dc3bb9",
+      "files": [
+        "apps/server/src/preview/ServerBrowser.test.ts",
+        "apps/server/src/preview/ServerBrowser.ts"
+      ]
+    },
+    {
+      "what": "Open a single browser start tab and put other tools in the panel header",
+      "commit": "964ef3dd",
+      "files": [
+        "apps/web/src/components/RightPanelTabs.browser.test.tsx",
+        "apps/web/src/components/RightPanelTabs.tsx",
+        "apps/web/src/components/chat/useRightPanelActions.ts",
+        "apps/web/src/components/preview/PreviewView.tsx",
+        "apps/web/src/rightPanelStore.test.ts",
+        "apps/web/src/rightPanelStore.ts"
+      ]
+    },
+    {
+      "what": "Show Chrome bookmarks in the local desktop browser start tab",
+      "commit": "bfcdb861",
+      "files": [
+        "apps/web/src/components/preview/PreviewEmptyState.tsx",
+        "apps/web/src/components/preview/PreviewView.browser.test.tsx"
+      ]
     }
   ]
 }

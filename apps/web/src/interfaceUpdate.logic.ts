@@ -36,12 +36,12 @@ export interface InterfaceUpdatePlan {
 }
 
 // A live run writes at least every half minute; after this long without, it has died.
-export const RUN_SILENT_AFTER_S = 120;
+const RUN_SILENT_AFTER_S = 120;
 // A passing trouble, such as no network, is tried again this often.
-export const RETRY_AFTER_S = 10 * 60;
+const RETRY_AFTER_S = 10 * 60;
 // A build that does not fit is looked for again this often: someone may have fitted it. And a
 // build that waits is compared with GitHub's newest this often: a fix may have been built.
-export const RECHECK_AFTER_S = 30 * 60;
+const RECHECK_AFTER_S = 30 * 60;
 
 /**
  * Decides what to do and what to show. `built` is the version this interface was built for,

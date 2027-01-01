@@ -1630,7 +1630,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           const kept = current.surfaces.filter(
             (surface) =>
               surface.kind !== "preview" ||
-              (surface.id !== "browser:new" && validIds.has(surface.id)),
+              (surface.id === "browser:new"
+                ? !tabIds.some((id) => !hiddenTabIds?.has(id))
+                : validIds.has(surface.id)),
           );
           const knownIds = new Set(kept.map((surface) => surface.id));
           const added = tabIds
@@ -1745,9 +1747,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
       close: (ref) =>
         set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) =>
-            current.isOpen ? { ...current, isOpen: false } : current,
-          ),
+          userAction(state, scopedThreadKey(ref), (current) => {
+            if (!current.isOpen) return current;
+            const kept = withoutSurfaces(current, new Set(["browser:new"]));
+            return { ...kept, isOpen: false };
+          }),
         ),
       setMaximized: (ref, maximized) =>
         set((state) =>
