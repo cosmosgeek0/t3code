@@ -4,7 +4,7 @@
     {
       "file": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
       "lines": 4,
-      "feature": "Open the destination picker from Home and New thread"
+      "feature": "Navigate Home to the T3 start screen and keep the destination picker on New thread"
     },
     {
       "file": "apps/web/src/appInit.tsx",

@@ -144,10 +144,12 @@ describe("sidebar header new thread", () => {
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
+      { router: "/settings/browser" },
     );
 
     await userEvent.click(screen.getByRole("button", { name: "Home", exact: true }));
-    expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
+    await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/"));
+    expect(openCommandPalette).not.toHaveBeenCalled();
     expect(startThread).not.toHaveBeenCalled();
     vi.mocked(openCommandPalette).mockClear();
 
