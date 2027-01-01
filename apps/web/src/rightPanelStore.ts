@@ -229,7 +229,7 @@ interface RightPanelStoreState {
     device: Pick<DeviceTabTarget, "hostId" | "deviceId">,
   ) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string, fallback: string) => void;
-  openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
+  openBrowser: (ref: ScopedThreadRef, tabId: string | null, mode?: "append") => void;
   openFile: (
     ref: ScopedThreadRef,
     relativePath: string,
@@ -1275,14 +1275,19 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           })),
         ),
-      openBrowser: (ref, tabId) =>
+      openBrowser: (ref, tabId, mode) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             const surface = browserSurface(tabId);
-            const withoutPlaceholder = tabId
-              ? current.surfaces.filter((entry) => entry.id !== "browser:new")
-              : current.surfaces;
-            return upsertSurface({ ...current, surfaces: withoutPlaceholder }, surface);
+            // A fresh tab and a navigation inside the start tab are different operations.
+            if (!tabId || mode === "append" || current.activeSurfaceId !== "browser:new")
+              return upsertSurface(current, surface);
+            // Reconciliation may already have appended the new session. Keep the
+            // original tab's position and never insert the same session twice.
+            const surfaces = current.surfaces
+              .filter((entry) => entry.id !== surface.id)
+              .map((entry) => (entry.id === "browser:new" ? surface : entry));
+            return upsertSurface({ ...current, surfaces }, surface);
           }),
         ),
       openPullRequest: (ref, target) =>
@@ -1630,9 +1635,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           const kept = current.surfaces.filter(
             (surface) =>
               surface.kind !== "preview" ||
-              (surface.id === "browser:new"
-                ? !tabIds.some((id) => !hiddenTabIds?.has(id))
-                : validIds.has(surface.id)),
+              // The local start page owns no server session. It is removed by
+              // navigation or closing the panel, never by an unrelated snapshot.
+              surface.id === "browser:new" ||
+              validIds.has(surface.id),
           );
           const knownIds = new Set(kept.map((surface) => surface.id));
           const added = tabIds

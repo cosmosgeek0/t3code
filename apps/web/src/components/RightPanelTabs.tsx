@@ -1335,6 +1335,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const allTabsLabel = "All panel tabs";
   const browserTabs = isElectron && focusedSurface?.kind === "preview";
+  const directTab = props.browserAvailable && (isElectron || focusedSurface?.kind === "preview");
+  const newTabLabel = "New tab";
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1495,7 +1497,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
-  if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  if ((props.open === false || directTab || !canAddSurface) && addSurfaceMenuOpen)
+    setAddSurfaceMenuOpen(false);
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
@@ -1519,6 +1522,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat && !addSurfaceMenuOpen) {
+      if (directTab) {
+        props.onAddBrowser();
+        return;
+      }
       addSurfaceTriggerRef.current?.focus();
       setAddSurfaceMenuOpen(true);
     }
@@ -1526,7 +1533,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   // Forwarded from a focused browser page. Focusing the trigger here would let ChatView's
   // window-focus handler see a plain button and refocus the composer, closing the menu.
   const onMenuAction = useEffectEvent((action: string) => {
-    if (action === "rightPanel.new" && !addSurfaceMenuBlocked()) setAddSurfaceMenuOpen(true);
+    if (action !== "rightPanel.new" || addSurfaceMenuBlocked()) return;
+    if (directTab) props.onAddBrowser();
+    else setAddSurfaceMenuOpen(true);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
@@ -1915,7 +1924,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   );
                 })}
               </SortableTabList>
-              {props.open !== false && canAddSurface ? (
+              {props.open !== false && canAddSurface && !directTab ? (
                 <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
                   <SharedTooltipTrigger
                     render={
@@ -2008,6 +2017,29 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
               ) : null}
             </div>
           </ScrollArea>
+          {props.open !== false && directTab && (
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  data-browser-new-tab
+                  type="button"
+                  aria-label={newTabLabel}
+                  className="shrink-0 [-webkit-app-region:no-drag]"
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={props.onAddBrowser}
+                />
+              }
+              label={
+                addSurfaceShortcutLabel
+                  ? `${newTabLabel} (${addSurfaceShortcutLabel})`
+                  : newTabLabel
+              }
+              side="bottom"
+            >
+              <Plus />
+            </SharedTooltipTrigger>
+          )}
           {tabScrollState.hasOverflow ? (
             <div
               className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
@@ -2057,42 +2089,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             </div>
           ) : null}
         </div>
-        {props.open !== false && props.activeSurfaceId !== null && canAddSurface ? (
-          <div
-            data-panel-actions
-            role="group"
-            aria-label={gt`Open a surface`}
-            className="flex max-w-[64%] shrink-0 items-center gap-0.5 overflow-x-auto border-s border-border/60 ps-1 [scrollbar-width:none] [-webkit-app-region:no-drag]"
-          >
-            {addSurfaceActions.map((action) => {
-              const Icon = action.icon;
-              const label = messages(action.label);
-              const preload =
-                action.available && "onPreload" in action ? action.onPreload : undefined;
-              return (
-                <SharedTooltipTrigger
-                  key={action.label}
-                  render={
-                    <Button
-                      type="button"
-                      size="icon-micro"
-                      variant="ghost-muted"
-                      aria-label={`${label} (${action.shortcut})`}
-                      disabled={!action.available}
-                      className="shrink-0"
-                      onPointerEnter={preload}
-                      onFocus={preload}
-                      onClick={action.available ? action.onClick : undefined}
-                    />
-                  }
-                  label={action.available ? label : (action.disabledReason ?? label)}
-                >
-                  <Icon className="size-3.5" />
-                </SharedTooltipTrigger>
-              );
-            })}
-          </div>
-        ) : null}
         {props.layoutControls}
         {ownsDesktopTitleBar && !props.layoutControls ? (
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
@@ -2107,30 +2103,32 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       {/* Positioned for the document panels kept behind the selected tab. */}
       <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
         {props.activeSurfaceId === null ? (
-          <RightPanelEmptyState
-            open={props.open ?? true}
-            onAddBrowser={props.onAddBrowser}
-            onAddBrowserInProfile={props.onAddBrowserInProfile}
-            browserProfiles={browserProfiles}
-            onAddTerminal={props.onAddTerminal}
-            onAddDiff={props.onAddDiff}
-            onAddFiles={props.onAddFiles}
-            onAddPullRequest={props.onAddPullRequest}
-            onAddPullRequests={props.onAddPullRequests}
-            onAddDevice={props.onAddDevice}
-            onAddSubagents={props.onAddSubagents}
-            onAddSideChat={props.onAddSideChat}
-            browserAvailable={props.browserAvailable}
-            terminalAvailable={props.terminalAvailable}
-            diffAvailable={props.diffAvailable}
-            filesAvailable={props.filesAvailable}
-            pullRequestAvailable={props.pullRequestAvailable}
-            pullRequestsAvailable={props.pullRequestsAvailable}
-            deviceAvailable={props.deviceAvailable}
-            subagentsAvailable={props.subagentsAvailable === true}
-            sideChatAvailable={props.sideChatAvailable === true}
-            sideChatDisabledReason={props.sideChatDisabledReason ?? null}
-          />
+          directTab ? null : (
+            <RightPanelEmptyState
+              open={props.open ?? true}
+              onAddBrowser={props.onAddBrowser}
+              onAddBrowserInProfile={props.onAddBrowserInProfile}
+              browserProfiles={browserProfiles}
+              onAddTerminal={props.onAddTerminal}
+              onAddDiff={props.onAddDiff}
+              onAddFiles={props.onAddFiles}
+              onAddPullRequest={props.onAddPullRequest}
+              onAddPullRequests={props.onAddPullRequests}
+              onAddDevice={props.onAddDevice}
+              onAddSubagents={props.onAddSubagents}
+              onAddSideChat={props.onAddSideChat}
+              browserAvailable={props.browserAvailable}
+              terminalAvailable={props.terminalAvailable}
+              diffAvailable={props.diffAvailable}
+              filesAvailable={props.filesAvailable}
+              pullRequestAvailable={props.pullRequestAvailable}
+              pullRequestsAvailable={props.pullRequestsAvailable}
+              deviceAvailable={props.deviceAvailable}
+              subagentsAvailable={props.subagentsAvailable === true}
+              sideChatAvailable={props.sideChatAvailable === true}
+              sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+            />
+          )
         ) : (
           props.children
         )}

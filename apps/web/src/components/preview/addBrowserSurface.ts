@@ -34,7 +34,9 @@ export async function addBrowserSurface<E>(input: {
         }),
   });
   return mapAtomCommandResult(result, (snapshot) => {
-    openPanel(() => useRightPanelStore.getState().openBrowser(input.threadRef, snapshot.tabId));
+    openPanel(() =>
+      useRightPanelStore.getState().openBrowser(input.threadRef, snapshot.tabId, "append"),
+    );
     if (source) {
       const panels = useRightPanelStore.getState();
       const { surfaces } = selectThreadRightPanelState(panels.byThreadKey, input.threadRef);

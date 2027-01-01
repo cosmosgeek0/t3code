@@ -981,6 +981,23 @@ describe("rightPanelStore", () => {
     );
   });
 
+  it("keeps the start tab when + opens another session, even if its snapshot arrives first", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.openBrowser(refA, null);
+    store.reconcileBrowserSurfaces(refA, ["next"]);
+    store.openBrowser(refA, "next", "append");
+    store.reconcileBrowserSurfaces(refA, ["next"]);
+    expect(state().surfaces.map((t) => t.id)).toEqual(["browser:new", "browser:next"]);
+    expect(state().activeSurfaceId).toBe("browser:next");
+    store.openBrowser(refA, null);
+    store.reconcileBrowserSurfaces(refA, ["next", "site"]);
+    store.openBrowser(refA, "site");
+    expect(state().surfaces.map((t) => t.id)).toEqual(["browser:site", "browser:next"]);
+    expect(state().activeSurfaceId).toBe("browser:site");
+  });
+
   it("keeps one empty start tab until collapse and keeps navigated tabs across toggles", () => {
     const store = useRightPanelStore.getState();
     const state = () =>

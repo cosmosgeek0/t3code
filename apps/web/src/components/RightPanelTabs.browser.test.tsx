@@ -157,27 +157,30 @@ async function pressModT() {
 }
 
 describe("add surface launcher", () => {
-  it("offers panel tools beside the tabs without opening the add menu", async () => {
+  it("adds a browser tab directly from + and Mod+T with no launcher or tool row", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const onAddBrowser = vi.fn();
     const onAddTerminal = vi.fn();
-    const onAddFiles = vi.fn();
     await using screen = await render(
       panel(BROWSER_SURFACE, [BROWSER_SURFACE], {
+        open: true,
+        keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
+        onAddBrowser,
         onAddTerminal,
-        onAddFiles,
         onAddSideChat: vi.fn(),
         onAddSubagents: vi.fn(),
         sideChatAvailable: true,
         subagentsAvailable: true,
       }),
     );
-    const actions = screen.container.querySelector("[data-panel-actions]")!;
-    expect(actions).not.toBeNull();
-    expect(actions.querySelectorAll("button")).toHaveLength(9);
-    await userEvent.click(actions.querySelector('button[aria-label="Terminal (T)"]')!);
-    await userEvent.click(actions.querySelector('button[aria-label="Files (F)"]')!);
-    expect(onAddTerminal).toHaveBeenCalledTimes(1);
-    expect(onAddFiles).toHaveBeenCalledTimes(1);
-    await expect.element(screen.getByRole("button", { name: /^Add panel surface/ })).toBeVisible();
+    expect(screen.container.querySelector("[data-panel-actions]")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "New tab", exact: true }));
+    expect(onAddBrowser).toHaveBeenCalledTimes(1);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    expect(await pressModT()).toBe(true);
+    expect(onAddBrowser).toHaveBeenCalledTimes(2);
+    expect(onAddTerminal).not.toHaveBeenCalled();
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   });
 
   it("opens the surface the arrow keys moved to, also from an unavailable one", async () => {

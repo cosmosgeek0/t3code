@@ -143,12 +143,13 @@
       ]
     },
     {
-      "what": "Open a single browser start tab and put other tools in the panel header",
+      "what": "Open a single start tab and have the plus button append a browser tab",
       "commit": "964ef3dd",
       "files": [
         "apps/web/src/components/RightPanelTabs.browser.test.tsx",
         "apps/web/src/components/RightPanelTabs.tsx",
         "apps/web/src/components/chat/useRightPanelActions.ts",
+        "apps/web/src/components/preview/addBrowserSurface.ts",
         "apps/web/src/components/preview/PreviewView.tsx",
         "apps/web/src/rightPanelStore.test.ts",
         "apps/web/src/rightPanelStore.ts"

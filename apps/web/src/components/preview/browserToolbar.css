@@ -79,20 +79,20 @@
     flex: 1;
   }
   & [data-right-panel-tab-list] {
+    flex: 0 1 auto;
     padding-inline-start: 5px;
   }
-  & [data-panel-actions] {
-    border-color: var(--browser-line);
-  }
-  & [data-panel-actions] button {
+  & [data-browser-new-tab] {
+    width: 29px;
+    height: 29px;
     border-radius: 50%;
   }
-}
-/* All nine actions are also available from the existing + menu. */
-@container desktop-tabs (max-width: 480px) {
-  [data-browser-tabs] [data-panel-actions] {
-    display: none;
+  & [data-browser-new-tab] svg {
+    width: 18px;
+    height: 18px;
   }
+}
+@container desktop-tabs (max-width: 480px) {
   [data-browser-tabs] [data-active-tab] {
     max-width: 150px;
   }
