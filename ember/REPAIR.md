@@ -55,7 +55,9 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
-`components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`.
+`components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
+`components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
+`components/preview/ChromeLoginImport*`.
 
 **Hooks** are the only lines of ours inside official files. Each is one added line that calls
 into our own files. No official line is changed or removed. `ember/hooks.json` lists them and

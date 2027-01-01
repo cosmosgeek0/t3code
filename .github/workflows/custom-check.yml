@@ -98,6 +98,7 @@ jobs:
           src/components/settings/ChatGptAccountRow.browser.test.tsx
           src/components/settings/ChatGptVoiceSetting.browser.test.tsx
           src/components/sidebar/InterfaceUpdateNotice.browser.test.tsx
+          src/components/preview/ChromeLoginImport.browser.test.tsx
 
       - name: Test sidebar Home and the destination picker
         working-directory: apps/web
@@ -108,4 +109,4 @@ jobs:
       - name: Test the fixes carried here
         run: |
           (cd packages/client-runtime && vp test run src/readAloud.test.ts)
-          (cd apps/web && vp test run src/components/chat/MessagesTimeline.browser.test.tsx)
+          (cd apps/web && vp test run src/components/chat/MessagesTimeline.browser.test.tsx src/components/preview/PreviewView.browser.test.tsx)

@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   streamedServerTab: false,
   serverEpoch: null as string | null,
   servers: [] as PreviewableServer[],
+  primaryEnvironmentId: null as string | null,
   recordingTabIds: new Set<string>(),
   recordingRuntimeTabId: null as string | null,
   recordVisitForThread: vi.fn(),
@@ -181,7 +182,7 @@ vi.mock(import("~/connection/catalog"), async (original) => {
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
   useEnvironmentHttpBaseUrl: () => "http://172.25.85.75:3773",
-  usePrimaryEnvironmentId: () => null,
+  usePrimaryEnvironmentId: () => mocks.primaryEnvironmentId as never,
 }));
 vi.mock(import("~/browser/browserRecording"), async (original) => ({
   ...(await original()),
@@ -266,6 +267,7 @@ function setup() {
   mocks.streamedServerTab = false;
   mocks.serverEpoch = null;
   mocks.servers = [];
+  mocks.primaryEnvironmentId = null;
   mocks.recordingTabIds = new Set();
   mocks.recordingRuntimeTabId = null;
   useComposerDraftStore.setState({
@@ -315,6 +317,26 @@ it("shows searchable Chrome favorites in order without navigating until selected
   await expect.element(screen.getByRole("button", { name: "Home" })).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Project 5" }).click();
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://project-5.test/");
+});
+
+it("offers Chrome's logins only on the start tab of this computer's own browser", async () => {
+  const local = TEST_THREAD_REF.environmentId;
+  for (const [primaryEnvironmentId, serverTab, offered] of [
+    [local, false, 1],
+    ["another", false, 0],
+    [local, true, 0],
+  ] as const) {
+    setup();
+    mocks.primaryEnvironmentId = primaryEnvironmentId;
+    mocks.idleDesktopOverlay = true;
+    mocks.idleServerTab = serverTab;
+    mocks.idleDesktopTab = !serverTab;
+    await using screen = await render(<ToastProvider>{view()}</ToastProvider>);
+    await expect.element(screen.getByText("No preview yet")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Import logins from Chrome" }).elements(),
+    ).toHaveLength(offered);
+  }
 });
 
 describe("PreviewView", () => {

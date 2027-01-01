@@ -157,6 +157,14 @@
         "apps/web/src/components/preview/PreviewEmptyState.tsx",
         "apps/web/src/components/preview/PreviewView.browser.test.tsx"
       ]
+    },
+    {
+      "what": "Import logins from Chrome in one click on the local desktop browser start tab",
+      "files": [
+        "apps/web/src/components/preview/PreviewEmptyState.tsx",
+        "apps/web/src/components/preview/PreviewView.browser.test.tsx",
+        "apps/web/src/components/preview/PreviewView.tsx"
+      ]
     }
   ]
 }

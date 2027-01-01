@@ -1218,6 +1218,9 @@ export function PreviewView({
             showBookmarks={
               visible && !isServerTab && activeProfileId === DEFAULT_BROWSER_PROFILE_ID
             }
+            loginImportProfileId={
+              isServerTab ? null : snapshot ? activeProfileId : browserDefaults.profileId
+            }
             threadRef={threadRef}
             environmentId={threadRef.environmentId}
             configuredUrls={configuredUrls}
