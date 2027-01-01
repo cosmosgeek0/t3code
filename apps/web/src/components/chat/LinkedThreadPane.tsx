@@ -1,3 +1,4 @@
+import { useConnectedAgentPane } from "~/ConnectedAgentPane";
 import { isLinkedThreadWorking, linkedThreadFailure } from "@t3tools/client-runtime/linked-thread";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -297,6 +298,8 @@ export function LinkedThreadPane(props: {
           />
         )
       : undefined;
+  const connected = useConnectedAgentPane(props, renderHeader);
+  if (connected) return connected;
   return (
     <LinkedThread
       panelRef={props.panelRef}

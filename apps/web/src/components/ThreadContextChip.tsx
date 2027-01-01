@@ -1,3 +1,5 @@
+import { openAgentChip } from "~/agentPanel";
+import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 import { useAtomValue } from "@effect/atom-react";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -57,6 +59,7 @@ export function ThreadContextChip(props: {
   const title = shellTitle || metadata?.title.trim() || props.record.title;
   const navigate = useNavigate();
   const view = useOwnerWindow();
+  const panel = useThreadRouteRef();
   return (
     <Tooltip>
       <TooltipTrigger
@@ -69,6 +72,7 @@ export function ThreadContextChip(props: {
                 to="/$environmentId/$threadId"
                 params={{ environmentId, threadId }}
                 onClick={(event) => {
+                  if (openAgentChip(event, panel, threadRef, navigate)) return;
                   const shell = readThreadShell(threadRef);
                   if (shell?.lineage.sideChat !== true || event.button !== 0) return;
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

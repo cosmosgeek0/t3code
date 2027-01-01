@@ -1,3 +1,4 @@
+import { openAgentPanel } from "~/agentPanel";
 import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   makeMcpAppHost,
@@ -340,6 +341,8 @@ export function McpAppFrame(props: {
           const candidates = threadLinkCandidates(link, environmentId);
           const ref = candidates.find((ref) => readThreadShell(ref) !== null) ?? candidates[0]!;
           const { navigate, fromPopout } = readLive();
+          const panel = scopeThreadRef(environmentId, readLive().props.conversationThreadId);
+          if (openAgentPanel(panel, ref)) return;
           void navigate({
             to: "/$environmentId/$threadId",
             params: buildThreadRouteParams(

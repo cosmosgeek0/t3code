@@ -1,3 +1,4 @@
+import { openAgentPanel } from "~/agentPanel";
 import { type M, msg, useGT, useMessages } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import {
@@ -512,6 +513,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   ) => {
     const generation = ++openRelatedThreadGenerationRef.current;
     const threadRef = scopeThreadRef(threadEnvironmentId, threadId);
+    if (openAgentPanel(activeThreadRef, threadRef, intent, intent !== undefined)) return;
     const location = router.latestLocation;
     const superseded = () =>
       generation !== openRelatedThreadGenerationRef.current ||

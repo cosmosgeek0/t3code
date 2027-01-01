@@ -1,3 +1,4 @@
+import { handleAgentRow } from "~/agentPanel";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isScopedSelectAllEvent } from "../lib/selectAll";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -1907,6 +1908,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (isSidebarNestedLinkClick(event.target)) return;
     const isMac = isMacPlatform(navigator.platform);
     const isModClick = isMac ? event.metaKey : event.ctrlKey;
+    if (handleAgentRow(event, routeThreadRef, threadRef, navigateToThread)) return;
     const threadKey = scopedThreadKey(threadRef);
     const openThreadKey =
       routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)

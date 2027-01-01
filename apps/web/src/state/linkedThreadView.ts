@@ -1,3 +1,4 @@
+import { openAgentPanel } from "~/agentPanel";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
@@ -93,6 +94,7 @@ export function useLinkedThreadOpener(
         });
         return;
       }
+      if (openAgentPanel(panelRef, thread, intent, true, title)) return;
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.threadId)),
@@ -309,6 +311,7 @@ export function useConnectLinkedEnvironment(
     if (outcome.type === "connected") {
       setState({ phase: "idle" });
       if (tabClosed) return outcome;
+      if (panelRef !== null) return outcome;
       const shouldNavigate = stayed();
       // The thread opens where every thread on a connected environment does, so its tab is done.
       if (panelRef !== null) useRightPanelStore.getState().closeSurface(panelRef, surface.id);
