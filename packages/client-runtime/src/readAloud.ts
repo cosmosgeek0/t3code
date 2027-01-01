@@ -607,7 +607,7 @@ export function createReadAloudController(
     readonly speech: ReadAloudSpeech;
   } | null = null;
   // A reply can still be waiting for its words while another one plays.
-  let preparing: { id: string } | null = null;
+  let preparing: { id: string; backgroundPlayback: boolean } | null = null;
   const release = () => {
     reading = null;
     stopFollowing();
@@ -621,9 +621,10 @@ export function createReadAloudController(
     playback = null;
     publish({ id: null, status: "idle" });
   };
-  const stopMatching = (matches: (id: string) => boolean) => {
-    if (preparing && matches(preparing.id)) preparing = null;
-    if (state.id !== null && matches(state.id)) release();
+  const stopMatching = (matches: (id: string, backgroundPlayback: boolean) => boolean) => {
+    if (preparing && matches(preparing.id, preparing.backgroundPlayback)) preparing = null;
+    if (state.id !== null && matches(state.id, reading?.settings.backgroundPlayback ?? false))
+      release();
   };
   const stop = () => stopMatching(() => true);
   /**
@@ -641,7 +642,7 @@ export function createReadAloudController(
     resumeAt?: number,
     host: ReadAloudHost = {},
   ) => {
-    const request = { id };
+    const request = { id, backgroundPlayback: settings.backgroundPlayback };
     preparing = request;
     if (settings.provider !== "off" && settings.provider !== "system") platform.primeAudio?.();
     // Only replies with formulas or emoji wait for their words, so others start in the same turn.
@@ -806,6 +807,10 @@ export function createReadAloudController(
     },
     stop,
     stopMatching,
+    // Changing threads must not cancel a background reading, even while its text is being prepared.
+    stopOnThreadChange(matches: (id: string) => boolean) {
+      stopMatching((id, backgroundPlayback) => !backgroundPlayback && matches(id));
+    },
     pause() {
       if (disposing || !active || (state.status !== "playing" && state.status !== "loading"))
         return;

@@ -7375,7 +7375,7 @@
   "06b1ecea7b15828d": ["Lire les réponses à voix haute avec ", ["name"], " ?"],
   "df21c22cb39ef294": ["Les réponses que vous lisez sont envoyées à ", ["company"], " via ", ["environment"], ", qui facture sa clé d’API. La clé est partagée avec la dictée."],
   "2c4482a559531ded": "Impossible de supprimer la clé d’API.",
-  "086ef2384b10a2f5": "Les fournisseurs hébergés reçoivent le texte via l’environnement sélectionné, utilisent la facturation d’API et partagent leurs clés avec la dictée. Un modèle local s’exécute sur cet environnement. La lecture s’arrête lorsque vous quittez le fil.",
+  "9c05b3c11375f05b": "Les fournisseurs hébergés reçoivent le texte via l’environnement sélectionné, utilisent la facturation d’API et partagent leurs clés avec la dictée. Un modèle local s’exécute sur cet environnement.",
   "261386581f512a13": "Fournisseur vocal",
   "38a217dd7e45602f": "Environnement indisponible",
   "dae732e30148d98c": "Désactivé",

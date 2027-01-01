@@ -18,8 +18,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import { VoiceWaveform } from "./VoiceInputPill";
 
-/** Tucked above the composer while a reply is read: what it is doing, how loud, how fast. */
-export function ReadAloudBar() {
+/** A reading stays controllable in any chat. Only its own timeline can reveal the current word. */
+export function ReadAloudBar({ threadKey }: { threadKey: string }) {
   const view = useOwnerWindow();
   const gt = useGT();
   const speedFormat = new Intl.NumberFormat(useFormattingLocale());
@@ -73,7 +73,7 @@ export function ReadAloudBar() {
             </span>
           </ComposerBanner.Content>
           <ComposerBanner.Actions className="flex-nowrap">
-            {away ? (
+            {away && state.id?.startsWith(`${threadKey}:`) ? (
               <Badge
                 variant="info"
                 size="control"

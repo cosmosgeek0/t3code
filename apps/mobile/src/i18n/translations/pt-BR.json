@@ -7317,7 +7317,7 @@
   "06b1ecea7b15828d": ["Ler respostas em voz alta com ", ["name"], "?"],
   "df21c22cb39ef294": ["As respostas que você reproduz são enviadas para a ", ["company"], " por meio de ", ["environment"], ", que cobra da chave de API dele. A chave é compartilhada com o ditado."],
   "2c4482a559531ded": "Não foi possível remover a chave de API.",
-  "086ef2384b10a2f5": "Provedores hospedados recebem o texto pelo ambiente selecionado, usam cobrança por API e compartilham chaves com o ditado. Um modelo local é executado nesse ambiente. A reprodução para quando você sai da conversa.",
+  "9c05b3c11375f05b": "Provedores hospedados recebem o texto pelo ambiente selecionado, usam cobrança por API e compartilham chaves com o ditado. Um modelo local é executado nesse ambiente.",
   "261386581f512a13": "Provedor de voz",
   "38a217dd7e45602f": "Ambiente indisponível",
   "dae732e30148d98c": "Desativado",

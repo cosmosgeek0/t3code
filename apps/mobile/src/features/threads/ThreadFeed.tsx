@@ -3695,21 +3695,21 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const locale = useLocale();
   const m = useMessages();
   const formatMessageTime = useMessageTimeFormatter();
-  // Reading stops on leaving the thread: when another thread shows, or this one closes. Screens
-  // opened over it, such as a file preview, keep it reading.
+  // A foreground-only reading ends when its thread closes or another thread takes focus.
+  // Screens opened over the thread, such as a file preview, keep it reading.
   const readsHere = useCallback(
     (id: string) => id.startsWith(`${props.environmentId}:${props.threadId}:`),
     [props.environmentId, props.threadId],
   );
   useFocusEffect(
     useCallback(() => {
-      readAloudController.stopMatching((id) => !readsHere(id));
+      readAloudController.stopOnThreadChange((id) => !readsHere(id));
     }, [readsHere]),
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Closing the thread stops its reading, which outlives the screen otherwise.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Closing the thread stops its foreground-only reading.
   useEffect(
     () => () => {
-      readAloudController.stopMatching(readsHere);
+      readAloudController.stopOnThreadChange(readsHere);
     },
     [readsHere],
   );

@@ -7121,7 +7121,7 @@
   "06b1ecea7b15828d": ["Läsa upp svar med ", ["name"], "?"],
   "df21c22cb39ef294": ["Svar som du spelar upp skickas till ", ["company"], " via ", ["environment"], ", som debiterar dess API-nyckel. Nyckeln delas med diktering."],
   "2c4482a559531ded": "Det gick inte att ta bort API-nyckeln.",
-  "086ef2384b10a2f5": "Värdbaserade leverantörer tar emot svarstexten via den valda miljön, debiteras via API och delar nycklar med dikteringen. En lokal modell körs på den miljön. Uppspelningen stoppas när du lämnar tråden.",
+  "9c05b3c11375f05b": "Värdbaserade leverantörer tar emot svarstexten via den valda miljön, debiteras via API och delar nycklar med dikteringen. En lokal modell körs på den miljön.",
   "261386581f512a13": "Talleverantör",
   "38a217dd7e45602f": "Otillgänglig miljö",
   "dae732e30148d98c": "Av",

@@ -55,6 +55,36 @@ it("stops obsolete requests before they can play and owns only the newest messag
   expect(stop).toHaveBeenCalledTimes(2);
 });
 
+it.each([true, false])(
+  "respects backgroundPlayback=%s when changing threads before audio is ready",
+  async (backgroundPlayback) => {
+    const math = deferred<(tex: string) => string>();
+    const audio = deferred<SpeechPlayback>();
+    const play = vi.fn(async () => {});
+    const requested = deferred<void>();
+    const provider = vi.fn(() => {
+      requested.resolve();
+      return audio.promise;
+    });
+    const controller = createReadAloudController(provider, undefined, () => math.promise);
+    const run = controller.start("original", "Hello $x$.", {
+      ...DEFAULT_READ_ALOUD_SETTINGS,
+      provider: "system",
+      backgroundPlayback,
+    });
+    const leaving = (id: string) => id === "original";
+    controller.stopOnThreadChange(leaving);
+    math.resolve((tex) => tex);
+    await Promise.race([run, requested.promise]);
+    expect(provider).toHaveBeenCalledTimes(backgroundPlayback ? 1 : 0);
+    controller.stopOnThreadChange(leaving);
+    audio.resolve({ play, pause: () => {}, stop: () => {}, finished: Promise.resolve() });
+    await run;
+    expect(play).toHaveBeenCalledTimes(backgroundPlayback ? 1 : 0);
+    expect(controller.getSnapshot().status).toBe("idle");
+  },
+);
+
 it("keeps the newest reply playing when an older reply's math finishes loading", async () => {
   const math = deferred<(tex: string) => string>();
   const started = deferred<void>();

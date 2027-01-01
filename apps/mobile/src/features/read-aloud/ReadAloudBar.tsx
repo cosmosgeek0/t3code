@@ -37,8 +37,8 @@ const SILENT_LEVELS: ReadonlyArray<number> = Array<number>(WAVEFORM_BAR_COUNT).f
 const BAR_SHAPE = { borderRadius: 22, borderCurve: "circular", overflow: "hidden" } as const;
 
 /**
- * Controls for the reply read aloud in this thread, above its composer while it is read: its
- * loudness, speed, pause and stop, and a way back to the word read once it is scrolled away.
+ * Show playback controls in every thread while reading a reply. Jump to the
+ * current word only in the thread that can scroll to it.
  */
 export function ReadAloudBar(props: {
   readonly environmentId: EnvironmentId;
@@ -50,7 +50,8 @@ export function ReadAloudBar(props: {
   );
   const id = state.id;
   if (
-    !id?.startsWith(`${props.environmentId}:${props.threadId}:`) ||
+    !id ||
+    id === "preview" ||
     (state.status !== "loading" && state.status !== "playing" && state.status !== "paused")
   )
     return null;
@@ -60,7 +61,11 @@ export function ReadAloudBar(props: {
       entering={FadeInDown.duration(180)}
       exiting={FadeOut.duration(120)}
     >
-      <ReadAloudBarControls id={id} status={state.status} />
+      <ReadAloudBarControls
+        id={id}
+        status={state.status}
+        inThread={id.startsWith(`${props.environmentId}:${props.threadId}:`)}
+      />
     </Animated.View>
   );
 }
@@ -68,6 +73,7 @@ export function ReadAloudBar(props: {
 function ReadAloudBarControls(props: {
   readonly id: string;
   readonly status: "loading" | "playing" | "paused";
+  readonly inThread: boolean;
 }) {
   const { id, status } = props;
   const gt = useGT();
@@ -122,7 +128,7 @@ function ReadAloudBarControls(props: {
         )}
         {/* What it is doing; the way back to the word read takes its place once scrolled away. */}
         <View className="min-w-0 flex-1 flex-row items-center">
-          {away?.id === id ? (
+          {props.inThread && away?.id === id ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Jump to current`}

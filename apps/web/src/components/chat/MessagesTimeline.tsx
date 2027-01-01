@@ -417,7 +417,7 @@ export function MessagesTimeline({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
   useEffect(
     () => () => {
-      readAloudController.stopMatching((id) => id.startsWith(`${props.routeThreadKey}:`));
+      readAloudController.stopOnThreadChange((id) => id.startsWith(`${props.routeThreadKey}:`));
     },
     [props.routeThreadKey],
   );

@@ -7351,7 +7351,7 @@
   "06b1ecea7b15828d": ["¿Leer las respuestas en voz alta con ", ["name"], "?"],
   "df21c22cb39ef294": ["Las respuestas que reproduces se envían a ", ["company"], " a través de ", ["environment"], ", que factura a su clave de API. La clave se comparte con el dictado."],
   "2c4482a559531ded": "No se pudo quitar la clave de API.",
-  "086ef2384b10a2f5": "Los proveedores alojados reciben el texto a través del entorno seleccionado, usan facturación por API y comparten claves con el dictado. Un modelo local se ejecuta en ese entorno. La reproducción se detiene al salir del hilo.",
+  "9c05b3c11375f05b": "Los proveedores alojados reciben el texto a través del entorno seleccionado, usan facturación por API y comparten claves con el dictado. Un modelo local se ejecuta en ese entorno.",
   "261386581f512a13": "Proveedor de voz",
   "38a217dd7e45602f": "Entorno no disponible",
   "dae732e30148d98c": "Desactivado",

@@ -42,6 +42,7 @@ import { observeResize } from "~/lib/observeResize";
 import { findAssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { RevertConfirmHost, openRevertConfirm } from "./ChatOverlayHosts";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { ReadAloudBar } from "./ReadAloudBar";
 import { readAloudController } from "../../speech/readAloud";
 import { SecretRequestCard, fillPendingSecretRequest } from "./SecretRequestCard";
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -1100,6 +1101,51 @@ describe("MessagesTimeline work rows", () => {
 });
 
 describe("MessagesTimeline messages", () => {
+  it("keeps one reading controllable across chat switches", async () => {
+    const speak = vi.spyOn(speechSynthesis, "speak").mockImplementation(() => {});
+    onTestFinished(() => {
+      readAloudController.stop();
+      speak.mockRestore();
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      readAloud: {
+        ...DEFAULT_CLIENT_SETTINGS.readAloud,
+        provider: "system",
+        backgroundPlayback: true,
+      },
+    });
+    const thread = (key: string) => (
+      <div key={key} className="flex h-full flex-col">
+        <MessagesTimeline
+          {...baseProps()}
+          routeThreadKey={key}
+          timelineEntries={[message(key, { role: "assistant", runId: RunId.make("run") }, "reply")]}
+        />
+        <ReadAloudBar threadKey={key} />
+      </div>
+    );
+    await using screen = await renderElement(thread("first"));
+    await vi.waitFor(() => expect(screen.buttons("Read aloud")).toHaveLength(1));
+    await click(screen.button("Read aloud"));
+    await vi.waitFor(() => expect(readAloudController.getSnapshot().status).toBe("playing"));
+    await screen.rerender(thread("second"));
+    expect(readAloudController.getSnapshot()).toMatchObject({
+      id: "first:reply",
+      status: "playing",
+    });
+    expect(speak).toHaveBeenCalledTimes(1);
+    await click(screen.button("Pause reading"));
+    await screen.rerender(thread("first"));
+    expect(readAloudController.getSnapshot().status).toBe("paused");
+    await screen.rerender(thread("second"));
+    await click(screen.button("Resume reading"));
+    await vi.waitFor(() => expect(readAloudController.getSnapshot().status).toBe("playing"));
+    await click(screen.button("Stop reading"));
+    expect(readAloudController.getSnapshot().status).toBe("idle");
+  });
+
   it("reads the answer before a short sign-off across a tool call", async () => {
     const runId = RunId.make("one-answer");
     const body = "The first paragraph.\n\n" + "The main part of the answer. ".repeat(16).trim();
