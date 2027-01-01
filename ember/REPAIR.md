@@ -39,9 +39,11 @@ interface they have, and nothing is broken. So there is no hurry and no reason t
 Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is a tag
 `vVERSION`. `REPO` is a copy of it with our own changes on `BRANCH`:
 
-- Every hour `sync-official.yml` merges the newest official Nightly into `BRANCH` as one merge
-  commit named exactly `Update to official T3 vVERSION`, whose second parent is the official
-  commit. When that merge collides with one of our changes, it fails and leaves `BRANCH` alone.
+- `sync-official.yml` merges the newest official Nightly into `BRANCH` as one merge commit
+  named exactly `Update to official T3 vVERSION`, whose second parent is the official commit.
+  When that merge collides with one of our changes, it fails and leaves `BRANCH` alone. It is
+  set to run every hour, but GitHub runs it by itself only now and then, so a version may also
+  be missing simply because the job has not run.
 - `custom-build-interface.yml` runs `ember/build-interface.sh` on a Linux runner and uploads the
   result as the artifact `t3-interface-VERSION`. It builds the version `BRANCH` contains; asked
   for another official version, it takes that version's official code and puts our changes on
@@ -139,8 +141,8 @@ Then see which case you are in:
 git log --first-parent --grep='^Update to official T3 v' -1 --format=%s
 ```
 
-- It names an **older** version than `VERSION`: the hourly merge has not brought `VERSION` in.
-  Usually it collided. Go to **case A**.
+- It names an **older** version than `VERSION`: the sync job has not brought `VERSION` in,
+  because it collided or because it has not run. Go to **case A**.
 - It names **`VERSION`**: the official code is in, and the build itself fails: a type error, a
   failing start, a test. Go to **case B**.
 - The log shows a failure that has nothing to do with the code, such as a download that timed

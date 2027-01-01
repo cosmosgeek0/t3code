@@ -33,7 +33,9 @@ helper). Neither is ever printed, stored or sent anywhere but GitHub's API and C
 
 - `main` mirrors official T3. `custom` is the newest official Nightly plus our changes, and is
   the branch everything is built from.
-- `sync-official.yml` merges each new official Nightly into `custom`, every hour.
+- `sync-official.yml` merges each new official Nightly into `custom`. It is set to run every
+  hour, but GitHub has so far run it by itself only now and then; mostly it is started by hand.
+  Nothing depends on it: a build can be had for any official version, merged or not.
 - `custom-build-interface.yml` builds the interface on a Linux runner and keeps it for 14 days
   as the artifact `t3-interface-<version>`. It runs when `custom` changes and when asked.
 - `custom-check.yml` checks work pushed to `wip/**` branches before it reaches `custom`.
@@ -43,8 +45,9 @@ helper). Neither is ever printed, stored or sent anywhere but GitHub's API and C
 
 ## How an update flows
 
-1. Official T3 publishes Nightly X. Within the hour it is merged into `custom` and GitHub
-   builds the interface for X, in about three minutes.
+1. Official T3 publishes Nightly X. When the sync job runs, X is merged into `custom` and
+   GitHub builds the interface for X, in about three minutes. When it has not run, step 2 asks
+   GitHub for the build, which is then made from X's official code with our changes on top.
 2. T3 on the Mac finds the update. At once the interface has the updater **prepare** X: find
    the build (or ask GitHub to make it), check it, and stage it beside the folder. Nothing is
    put in place yet. While a build waits, the updater looks
