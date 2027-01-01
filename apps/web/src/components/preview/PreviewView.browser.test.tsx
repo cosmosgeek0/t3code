@@ -320,6 +320,27 @@ it("shows searchable Chrome favorites in order without navigating until selected
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://project-5.test/");
 });
 
+it("selects the nearest 32px local PNG only for exact bookmark URLs", async () => {
+  const [{ default: initSqlJs }, { default: wasmUrl }, { bookmarkIcons }] = await Promise.all([
+    import("sql.js"),
+    import("sql.js/dist/sql-wasm.wasm?url"),
+    import("./bookmarkIcons"),
+  ]);
+  const sql = await initSqlJs({ locateFile: () => wasmUrl });
+  const db = new sql.Database();
+  try {
+    db.exec(`CREATE TABLE icon_mapping(page_url TEXT, icon_id INTEGER);
+      CREATE TABLE favicon_bitmaps(icon_id INTEGER, width INTEGER, image_data BLOB);
+      INSERT INTO icon_mapping VALUES ('https://a.test/',1),('https://b.test/',2);
+      INSERT INTO favicon_bitmaps VALUES (1,16,x'89504e470d0a1a0a10'),(1,32,x'89504e470d0a1a0a20'),(2,32,x'89504e470d0a1a0a40');`);
+    const encoded = btoa(String.fromCharCode(...db.export()));
+    const icons = await bookmarkIcons(encoded, ["https://a.test/", "https://b.test/other"]);
+    expect([...icons]).toEqual([["https://a.test/", "data:image/png;base64,iVBORw0KGgog"]]);
+  } finally {
+    db.close();
+  }
+});
+
 it("keeps overflow bookmarks accessible and opens only the chosen URL", async () => {
   const entries = chromeBookmarks(
     JSON.stringify({

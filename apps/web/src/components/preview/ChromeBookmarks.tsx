@@ -13,10 +13,12 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentScope } from "~/state/session";
+import { bookmarkIcons } from "./bookmarkIcons";
 import { FaviconImage } from "./PreviewFaviconIcon";
 
 export interface Bookmark {
   readonly iconOnly: boolean;
+  readonly icon?: string | undefined;
   readonly name: string;
   readonly url: string;
   readonly host: string;
@@ -105,7 +107,41 @@ export function useChromeBookmarks(thread: ScopedThreadRef, enabled: boolean) {
           entries.push(entry);
         }
       }
-      if (!abort.signal.aborted) setItems({ host: local, entries });
+      if (abort.signal.aborted) return;
+      setItems({ host: local, entries });
+      if (!entries.length) return;
+      // The icon file is optional. Keep the bar usable while it loads and if
+      // Chrome is writing it, it is too large, or its schema changes.
+      const cache = await executeAtomQuery(
+        appAtomRegistry,
+        projectEnvironment.readFile({
+          environmentId: local,
+          input: {
+            cwd: home,
+            relativePath: "Library/Application Support/Google/Chrome/Default/Favicons",
+            allowMissing: true,
+            encoding: "base64",
+          },
+        }),
+        { signal: abort.signal, reportFailure: false },
+      );
+      if (
+        abort.signal.aborted ||
+        cache._tag === "Failure" ||
+        cache.value.truncated ||
+        !cache.value.contents
+      )
+        return;
+      const icons = await bookmarkIcons(
+        cache.value.contents,
+        entries.map((item) => item.url),
+      );
+      if (!abort.signal.aborted && icons.size) {
+        setItems({
+          host: local,
+          entries: entries.map((item) => ({ ...item, icon: icons.get(item.url) })),
+        });
+      }
     };
     void load().catch(() => {});
     return () => abort.abort();
@@ -139,6 +175,7 @@ export function BookmarkIcon({
   return (
     <span
       data-browser-favicon={small || undefined}
+      aria-hidden
       className={
         small
           ? tint
@@ -147,7 +184,7 @@ export function BookmarkIcon({
     >
       <FaviconImage
         className={small ? "size-4" : "size-5"}
-        sources={[icon?.startsWith("data:image/") ? icon : null]}
+        sources={[entry.icon, icon?.startsWith("data:image/") ? icon : null]}
         fallback={letter}
       />
     </span>
