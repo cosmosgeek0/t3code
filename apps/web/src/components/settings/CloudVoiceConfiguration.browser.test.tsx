@@ -294,10 +294,11 @@ it("keeps a ChatGPT choice in this interface's own storage, on top of a system v
         expect(window.localStorage.getItem(storageKey)).toBe("true");
         // ChatGPT speaks in its account's voice, so no system voice is offered.
         await expect.element(screen.getByLabelText("Read-aloud voice")).not.toBeInTheDocument();
-        // Nothing speaks for ChatGPT yet, so a reading ends at once with a plain message.
+        // Its helper is started through T3 on this Mac; with no T3 to start it, a reading ends
+        // at once with a plain message.
         await screen.getByRole("button", { name: "Play preview" }).click();
         await expect
-          .element(screen.getByText("ChatGPT read aloud is not set up yet."))
+          .element(screen.getByText("ChatGPT read aloud needs T3 Code running on this Mac."))
           .toBeVisible();
         await expect.element(screen.getByRole("button", { name: "Play preview" })).toBeVisible();
         // Any other provider replaces it.
