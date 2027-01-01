@@ -1,0 +1,103 @@
+name: Check custom
+
+# Checks this copy's own changes on free runners before they reach custom: format, lint and
+# types of the interface, the Python programs' tests, the interface's own tests, the tests of
+# the fixes carried here, and the list of touch points with official T3 (ember/hooks.json).
+# Official T3's own CI needs paid runners and stays switched off here.
+#
+# A repair agent pushes its work to wip/fit-<version> and waits for this. See ember/REPAIR.md.
+# The name starts with custom- so that the sync job leaves this workflow switched on.
+
+on:
+  push:
+    branches:
+      - "wip/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  T3CODE_TELEMETRY_CHANNEL: dev
+  T3CODE_TELEMETRY_ENABLED: "false"
+  INSTALL: >-
+    --filter=t3...
+    --filter=@t3tools/web...
+    --filter=@t3tools/scripts...
+    --filter=@t3tools/oxlint-plugin-t3code...
+
+jobs:
+  check:
+    name: Format, lint and types
+    # Never a macOS runner: this copy is not given them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The vendored reference repositories are most of the files and are never built.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: ${{ env.INSTALL }}
+
+      # Plain `vp check` rejects the Effect rules; this is the build of it that has them.
+      - name: Format, lint and type check the interface
+        run: vp exec effect-tsgo vp check --no-error-on-unmatched-pattern apps/web
+
+  test:
+    name: Tests and touch points
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # Deep enough to reach the merge that brought the newest official Nightly in.
+          fetch-depth: 80
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+
+      - name: Touch points with official T3
+        run: python3 -I ember/hooks.py check
+
+      - name: Test the helper, the updater and the touch-point list
+        run: python3 -m unittest discover -s ember -v
+
+      # The other job saves the same package store.
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: ${{ env.INSTALL }}
+          save-pnpm-store: "false"
+
+      - name: Install the test browser
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: Test the interface's own code
+        working-directory: apps/web
+        run: >-
+          vp test run
+          src/interfaceUpdate.logic.test.ts
+          src/speech/chatGptPlayback.browser.test.ts
+          src/speech/emberWire.browser.test.ts
+          src/components/settings/ChatGptAccountRow.browser.test.tsx
+          src/components/settings/ChatGptVoiceSetting.browser.test.tsx
+          src/components/sidebar/InterfaceUpdateNotice.browser.test.tsx
+
+      - name: Test the fixes carried here
+        run: |
+          (cd packages/client-runtime && vp test run src/readAloud.test.ts)
+          (cd apps/web && vp test run src/components/chat/MessagesTimeline.browser.test.tsx)
