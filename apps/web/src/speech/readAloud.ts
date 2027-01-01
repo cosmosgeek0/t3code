@@ -12,7 +12,14 @@ import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { toastManager } from "../components/ui/toast";
 import { readPreparedConnection } from "../state/session";
 import { chatGptPlayback } from "./chatGptPlayback";
-import { readChatGptVoiceChoice } from "./chatGptVoice";
+import {
+  CHATGPT_ACCOUNT_COPY,
+  CHATGPT_VOICE_LABEL,
+  type ChatGptAccount,
+  chatGptSpokeWith,
+  readChatGptAccountChoice,
+  readChatGptVoiceChoice,
+} from "./chatGptVoice";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
@@ -149,15 +156,25 @@ function pauseChatGptReading(reason: string) {
   );
 }
 
+/** Keeps the account a ChatGPT reading spoke with, and says so when it is not the chosen one. */
+function noteChatGptAccount(account: ChatGptAccount) {
+  chatGptSpokeWith.set(account);
+  const chosen = readChatGptAccountChoice();
+  if (!chosen || chosen === account.id) return;
+  const description = CHATGPT_ACCOUNT_COPY.switched(account.name);
+  // Shown longer than a passing notice: the reading goes on, and it is the only word of the change.
+  toastManager.add({ type: "warning", title: CHATGPT_VOICE_LABEL, description, timeout: 20_000 });
+}
+
 const player = createReadAloudController(
   async (text, settings, signal, from) => {
     if (settings.provider === "local" && settings.model === CHATGPT_READING)
       return chatGptPlayback(
         (speechAudio ??= new Audio()),
         // The player hands over the sentence around a chosen word; ChatGPT starts at the word.
-        { text, from, speed: settings.speed },
+        { text, from, speed: settings.speed, account: readChatGptAccountChoice() },
         signal,
-        pauseChatGptReading,
+        { interrupted: pauseChatGptReading, spokeWith: noteChatGptAccount },
       );
     if (settings.provider === "system")
       return systemPlayback(text, settings.voice, settings.speed, settings.language, signal);

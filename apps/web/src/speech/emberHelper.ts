@@ -9,9 +9,8 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isElectron } from "../env";
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readPrimaryEnvironmentId } from "../state/environments";
+import { readEnvironment, readPrimaryEnvironmentId } from "../state/environments";
 import { filesystemEnvironment } from "../state/filesystem";
-import { serverEnvironment } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
 import { askEmber, emberProves, type Ember } from "./emberWire";
@@ -86,9 +85,7 @@ async function borrowed(): Promise<Ember | undefined> {
 /** T3's Codex provider instances, which Ember turns into accounts as T3's Codex driver would. */
 function codexInstances() {
   const environmentId = readPrimaryEnvironmentId();
-  const config = environmentId
-    ? appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))
-    : null;
+  const config = environmentId ? readEnvironment(environmentId)?.serverConfig : null;
   return Object.fromEntries(
     Object.entries(config?.settings.providerInstances ?? {}).filter(
       ([, instance]) => instance.driver === "codex",
@@ -98,9 +95,7 @@ function codexInstances() {
 
 async function start(): Promise<Ember> {
   const environmentId = readPrimaryEnvironmentId();
-  const config = environmentId
-    ? appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))
-    : null;
+  const config = environmentId ? readEnvironment(environmentId)?.serverConfig : null;
   // Ember answers on this computer only, so the T3 that starts it must run here too.
   const here = isElectron || ["127.0.0.1", "localhost"].includes(window.location.hostname);
   const home = config?.homeDirectory?.replace(/\/+$/, "");
@@ -207,6 +202,23 @@ export function emberRefusal(error: unknown) {
     : undefined;
 }
 
+/** Ember's refusal to answer, as an error with its own words and reason. */
+async function refusal(response: Response) {
+  const problem: unknown = await response.json().catch(() => null);
+  const told = (key: string) =>
+    typeof problem === "object" && problem !== null && key in problem
+      ? (problem as Record<string, unknown>)[key]
+      : undefined;
+  const message = told("message");
+  const reason = told("error");
+  return Object.assign(
+    new Error(
+      typeof message === "string" ? message : "ChatGPT could not generate speech. Try again later.",
+    ),
+    { ember: typeof reason === "string" ? reason : "unavailable" },
+  );
+}
+
 /** Asks Ember to speak `text`, starting it when it is not running. */
 export async function emberSpeak(
   input: { readonly text: string; readonly reading: string; readonly account?: string },
@@ -218,17 +230,36 @@ export async function emberSpeak(
     signal,
   });
   if (response.ok && response.body) return response;
-  const problem: unknown = await response.json().catch(() => null);
-  const told = (key: string) =>
-    typeof problem === "object" && problem !== null && key in problem
-      ? (problem as Record<string, unknown>)[key]
-      : undefined;
-  const message = told("message");
-  const reason = told("error");
-  throw Object.assign(
-    new Error(
-      typeof message === "string" ? message : "ChatGPT could not generate speech. Try again later.",
-    ),
-    { ember: typeof reason === "string" ? reason : "unavailable" },
+  throw await refusal(response);
+}
+
+/** One of T3's Codex accounts, and whether Codex is signed in to it with ChatGPT. */
+export interface EmberAccount {
+  readonly id: string;
+  readonly name: string;
+  readonly signedIn: boolean;
+}
+
+/** T3's Codex accounts in the order Ember tries them, starting Ember when it is not running. */
+export async function emberAccounts(): Promise<ReadonlyArray<EmberAccount>> {
+  const response = await ask("/accounts", {
+    method: "POST",
+    body: JSON.stringify({ instances: codexInstances() }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw await refusal(response);
+  const answer: unknown = await response.json();
+  const listed =
+    typeof answer === "object" && answer !== null && "accounts" in answer ? answer.accounts : [];
+  return (Array.isArray(listed) ? listed : []).flatMap((account: unknown) =>
+    typeof account === "object" &&
+    account !== null &&
+    "id" in account &&
+    typeof account.id === "string" &&
+    "name" in account &&
+    typeof account.name === "string" &&
+    "signedIn" in account
+      ? [{ id: account.id, name: account.name, signedIn: account.signedIn === true }]
+      : [],
   );
 }

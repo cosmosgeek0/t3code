@@ -74,6 +74,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useCloudRead } from "./CloudVoiceConfiguration";
 import { CatalogCombobox } from "./CatalogCombobox";
+import { ChatGptAccountRow } from "./ChatGptAccountRow";
 import { ModelCatalogToolbar } from "./ModelCatalogToolbar";
 import { orderSpeechLanguages, useSpeechModelSizeFormatter } from "./SpeechModelComparison";
 import { preferredSpeechLanguages } from "../../speech/preferredSpeechLanguages";
@@ -956,6 +957,7 @@ export function ReadAloudSettingsSection() {
               }
             />
           )}
+          {chatGptVoice && <ChatGptAccountRow />}
           {/* ChatGPT speaks in the voice chosen in its own account. */}
           {((settings.provider === "system" && !chatGptVoice) ||
             (catalog.supportsVoiceSelection && catalog.models.length > 0)) && (

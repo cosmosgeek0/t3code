@@ -2,6 +2,7 @@ import type { SpeechPlayback } from "@t3tools/client-runtime/read-aloud";
 import { splitReadAloudSpans } from "@t3tools/shared/read-aloud";
 import { randomUUID } from "../lib/utils";
 import { emberRefusal, emberSpeak } from "./emberHelper";
+import { emberSpokeWith } from "./emberWire";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
 
 // ChatGPT answers a short text sooner, so reading starts with a short piece.
@@ -62,9 +63,19 @@ function adtsFrames() {
  */
 export async function chatGptPlayback(
   audio: HTMLAudioElement,
-  reading: { readonly text: string; readonly from?: number | undefined; readonly speed: number },
+  reading: {
+    readonly text: string;
+    readonly from?: number | undefined;
+    readonly speed: number;
+    /** The Codex account to speak with; without one, or when it cannot, Ember takes another. */
+    readonly account?: string | undefined;
+  },
   signal: AbortSignal,
-  interrupted: (reason: string) => void,
+  told: {
+    readonly interrupted: (reason: string) => void;
+    /** Called with the account that speaks, at first and whenever it changes. */
+    readonly spokeWith?: (account: { readonly id: string; readonly name: string }) => void;
+  },
   speak: typeof emberSpeak = emberSpeak,
 ): Promise<SpeechPlayback> {
   if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported("audio/aac"))
@@ -82,7 +93,7 @@ export async function chatGptPlayback(
   const stalled = () => {
     if (failure === null || audio.paused || ahead() > PLAYED_OUT_SECONDS) return;
     gaveUp.resolve();
-    interrupted(failure);
+    told.interrupted(failure);
   };
   const release = () => {
     stopped.abort();
@@ -140,10 +151,19 @@ export async function chatGptPlayback(
     const first = Promise.withResolvers<void>();
     // The first piece not yet whole in the stream.
     let next = 0;
+    let speaker: string | undefined;
     const append = async (piece: string) => {
       const start = end();
       try {
-        const response = await speak({ text: piece, reading: id }, stopped.signal);
+        const response = await speak(
+          { text: piece, reading: id, ...(reading.account ? { account: reading.account } : {}) },
+          stopped.signal,
+        );
+        const by = emberSpokeWith(response);
+        if (by && by.id !== speaker) {
+          speaker = by.id;
+          told.spokeWith?.(by);
+        }
         const frames = adtsFrames();
         const reader = response.body!.getReader();
         for (;;) {

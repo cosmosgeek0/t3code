@@ -59,3 +59,14 @@ export async function askEmber(
     headers: { authorization: `Bearer ${helper.key}`, "content-type": "application/json" },
   });
 }
+
+/** The Codex account that spoke `response`, which Ember names: it may not be the one asked for. */
+export function emberSpokeWith(response: Response) {
+  const id = response.headers.get("x-ember-account-id");
+  const name = response.headers.get("x-ember-account");
+  try {
+    return id && name ? { id: decodeURIComponent(id), name: decodeURIComponent(name) } : null;
+  } catch {
+    return null;
+  }
+}

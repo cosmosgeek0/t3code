@@ -14,8 +14,11 @@ const CLIP = Uint8Array.from(
 );
 
 type Cut = { readonly bytes: number; readonly lost: boolean };
-/** One answer of the helper: the clip whole, or only its first `bytes`, then lost or simply over. */
-function answer(cut?: Cut) {
+/**
+ * One answer of the helper, naming the account that spoke: the clip whole, or only its first
+ * `bytes`, then lost or simply over.
+ */
+function answer(cut?: Cut, account = "Codex") {
   let sent = false;
   return new Response(
     new ReadableStream<Uint8Array>({
@@ -27,24 +30,35 @@ function answer(cut?: Cut) {
         controller.enqueue(CLIP.slice(0, cut?.bytes ?? CLIP.length));
       },
     }),
-    { headers: { "content-type": "audio/aac" } },
+    {
+      headers: {
+        "content-type": "audio/aac",
+        "x-ember-account": encodeURIComponent(account),
+        "x-ember-account-id": account.toLowerCase(),
+      },
+    },
   );
 }
 const refusal = (reason: string) =>
   Object.assign(new Error(`ChatGPT said ${reason}.`), { ember: reason });
-/** A helper that answers its requests with `answers` in turn, then with the whole clip. */
-function helper(...answers: ReadonlyArray<Cut | Error>) {
+/**
+ * A helper that answers its requests with `answers` in turn, then with the whole clip. A name
+ * answers whole as that account.
+ */
+function helper(...answers: ReadonlyArray<Cut | Error | string>) {
   const left = [...answers];
   const asked: string[] = [];
+  const accounts: Array<string | undefined> = [];
   const signals: AbortSignal[] = [];
   const speak: typeof emberSpeak = async (input, signal) => {
     asked.push(input.text);
+    accounts.push(input.account);
     signals.push(signal);
     const next = left.shift();
     if (next instanceof Error) throw next;
-    return answer(next);
+    return typeof next === "string" ? answer(undefined, next) : answer(next);
   };
-  return { speak, asked, signals };
+  return { speak, asked, accounts, signals };
 }
 const WHOLE = undefined as unknown as Cut;
 
@@ -73,7 +87,13 @@ it("plays a reply's pieces in order as one recording, through a pause and a chan
   expect(PIECES).toHaveLength(3);
   const { speak, asked } = helper();
   const audio = silentAudio();
-  const playback = await chatGptPlayback(audio, { text: REPLY, speed: 1 }, never, vi.fn(), speak);
+  const playback = await chatGptPlayback(
+    audio,
+    { text: REPLY, speed: 1 },
+    never,
+    { interrupted: vi.fn() },
+    speak,
+  );
   await playback.play();
   await vi.waitFor(() => expect(bufferedEnd(audio)).toBeCloseTo(3 * CLIP_SECONDS, 2));
   expect(asked).toEqual(PIECES);
@@ -101,7 +121,7 @@ it("starts at a chosen word, and a second reading takes the player over", async 
     audio,
     { text: REPLY, from, speed: 4 },
     stopped.signal,
-    vi.fn(),
+    { interrupted: vi.fn() },
     first.speak,
   );
   expect(first.asked[0]).toMatch(
@@ -111,7 +131,13 @@ it("starts at a chosen word, and a second reading takes the player over", async 
   await one.play();
 
   const second = helper();
-  const two = await chatGptPlayback(audio, { text: REPLY, speed: 4 }, never, vi.fn(), second.speak);
+  const two = await chatGptPlayback(
+    audio,
+    { text: REPLY, speed: 4 },
+    never,
+    { interrupted: vi.fn() },
+    second.speak,
+  );
   // The first reading is ended after the second has begun, and leaves the second its sound.
   stopped.abort();
   one.stop();
@@ -123,13 +149,56 @@ it("starts at a chosen word, and a second reading takes the player over", async 
   two.stop();
 });
 
+it("asks for the chosen account and says which one spoke, whenever that changes", async () => {
+  await clickedPage();
+  // ChatGPT refuses the chosen account from the second piece on, and Ember takes another.
+  const { speak, accounts } = helper("Work", "Personal", "Personal");
+  const spokeWith = vi.fn();
+  const audio = silentAudio();
+  const playback = await chatGptPlayback(
+    audio,
+    { text: REPLY, speed: 4, account: "work" },
+    never,
+    { interrupted: vi.fn(), spokeWith },
+    speak,
+  );
+  await playback.play();
+  await playback.finished;
+  expect(accounts).toEqual(["work", "work", "work"]);
+  expect(spokeWith.mock.calls).toEqual([
+    [{ id: "work", name: "Work" }],
+    [{ id: "personal", name: "Personal" }],
+  ]);
+  // The reading went on through the change: all three pieces, as one recording.
+  expect(audio.currentTime).toBeCloseTo(3 * CLIP_SECONDS, 2);
+  playback.stop();
+
+  // With no account chosen, none is asked for.
+  const auto = helper();
+  const unchosen = await chatGptPlayback(
+    audio,
+    { text: REPLY, speed: 4, account: "" },
+    never,
+    { interrupted: vi.fn() },
+    auto.speak,
+  );
+  unchosen.stop();
+  expect(auto.accounts[0]).toBeUndefined();
+});
+
 it("takes a piece that arrived cut out again and asks for it once more", async () => {
   await clickedPage();
   // Lost on the way, and over too early inside a frame though its answer ended well.
   for (const lost of [true, false]) {
     const { speak, asked } = helper(WHOLE, { bytes: 700, lost });
     const audio = silentAudio();
-    const playback = await chatGptPlayback(audio, { text: REPLY, speed: 4 }, never, vi.fn(), speak);
+    const playback = await chatGptPlayback(
+      audio,
+      { text: REPLY, speed: 4 },
+      never,
+      { interrupted: vi.fn() },
+      speak,
+    );
     await vi.waitFor(() => expect(asked).toHaveLength(4));
     expect(asked).toEqual([PIECES[0], PIECES[1], PIECES[1], PIECES[2]]);
     await playback.play();
@@ -154,7 +223,7 @@ it("pauses where speech stopped when a piece fails twice, and goes on from there
     audio,
     { text: REPLY, speed: 4 },
     never,
-    interrupted,
+    { interrupted },
     speak,
   );
   await playback.play();
@@ -183,7 +252,13 @@ it("frees its stream when a reading cannot start or is cancelled before it does"
   const failing = helper(refusal("unavailable"), refusal("unavailable"));
   const audio = silentAudio();
   await expect(
-    chatGptPlayback(audio, { text: REPLY, speed: 1 }, never, vi.fn(), failing.speak),
+    chatGptPlayback(
+      audio,
+      { text: REPLY, speed: 1 },
+      never,
+      { interrupted: vi.fn() },
+      failing.speak,
+    ),
   ).rejects.toThrow("ChatGPT said unavailable.");
   expect(failing.asked).toHaveLength(2);
   expect(freed).toHaveBeenLastCalledWith(made.mock.results.at(-1)?.value);
@@ -195,7 +270,7 @@ it("frees its stream when a reading cannot start or is cancelled before it does"
     audio,
     { text: REPLY, speed: 1 },
     cancelled.signal,
-    vi.fn(),
+    { interrupted: vi.fn() },
     (_input, signal) => {
       asked();
       return new Promise((_resolve, reject) =>
