@@ -450,6 +450,31 @@ it("saves machine shortcuts across tabs and edits or removes them without naviga
   }
 });
 
+it("shows just Machines below the desktop toolbar and navigates in the current tab", async () => {
+  setup();
+  mocks.idleDesktopTab = true;
+  mocks.idleDesktopOverlay = true;
+  const key = "t3code:browser-machines:v1";
+  localStorage.setItem(key, JSON.stringify([{ name: "Lab", address: "https://lab.test/" }]));
+  try {
+    await using screen = await render(<ToastProvider>{view()}</ToastProvider>);
+    await expect.element(screen.getByRole("heading", { name: "Machines" })).toBeVisible();
+    expect(
+      screen.getByText(/^(No preview yet|Local servers|Recently used)$/).elements(),
+    ).toHaveLength(0);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    await screen.getByRole("button", { name: "Lab", exact: true }).click();
+    await vi.waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
+        TEST_RUNTIME_TAB_ID,
+        "https://lab.test/",
+      ),
+    );
+  } finally {
+    localStorage.removeItem(key);
+  }
+});
+
 function TabWithToolbar() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
@@ -476,7 +501,8 @@ it("keeps a single Import button in the local toolbar on blank and loaded tabs",
     mocks.idleDesktopTab = blank && !serverTab;
     mocks.streamedServerTab = !blank && serverTab;
     await using screen = await render(<TabWithToolbar />);
-    if (blank) await expect.element(screen.getByText("No preview yet")).toBeVisible();
+    if (blank)
+      await expect.element(screen.getByRole("heading", { name: "Machines" })).toBeVisible();
     const buttons = screen.getByRole("button", { name: "Import", exact: true }).elements();
     expect(buttons).toHaveLength(offered);
     if (offered) expect(buttons[0]?.closest("[data-browser-import-slot]")).not.toBeNull();

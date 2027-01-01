@@ -1268,13 +1268,13 @@ export function PreviewView({
             </div>
           )
         ) : null}
-        {showEmptyState && desktopToolbar && visible && (
+        {showEmptyState && previewBridge && visible && (
           <BrowserMachines
             disabled={serverInputDisabled}
             onOpen={(next) => void handleOpenServerUrl(next)}
           />
         )}
-        {showEmptyState ? (
+        {showEmptyState && !previewBridge ? (
           <PreviewEmptyState
             threadRef={threadRef}
             environmentId={threadRef.environmentId}
