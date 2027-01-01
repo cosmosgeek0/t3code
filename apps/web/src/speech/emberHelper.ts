@@ -1,28 +1,16 @@
-import {
-  type AtomCommand,
-  executeAtomQuery,
-  runAtomCommand,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { isElectron } from "../env";
+import { localHost, programExists, startProgram, stopProgram } from "../hiddenProgram";
 import { randomUUID } from "../lib/utils";
-import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readEnvironment, readPrimaryEnvironmentId } from "../state/environments";
-import { filesystemEnvironment } from "../state/filesystem";
-import { readEnvironmentScope } from "../state/session";
-import { terminalEnvironment } from "../state/terminal";
 import { askEmber, emberProves, type Ember } from "./emberWire";
 
 /**
- * Ember speaks for ChatGPT, which T3's own engine cannot. It lives outside T3, so updates leave
- * it alone. T3 runs it as the program of a terminal no thread shows: no shell starts and nothing
- * is typed. The terminal is always the same one, so a new start replaces the old, and T3 ends it.
+ * Ember speaks for ChatGPT, which T3's own engine cannot. It is a program in this interface's
+ * folder, which T3 runs in a terminal of its own: see `hiddenProgram`.
  */
 const TERMINAL = { threadId: ThreadId.make("ember-read-aloud"), terminalId: "ember-read-aloud" };
-/** Where Ember is installed, under the home folder of the T3 that runs it. */
-const HELPER = ".agents/t3-ember/ember_helper.py";
+/** Where Ember lies, under the home folder of the T3 that runs it: inside the interface folder. */
+const HELPER = ".agents/t3-interface/ember/ember_helper.py";
 const START_TIMEOUT_MS = 10_000;
 // Python takes about this long to start, and asking sooner only fills the console with refusals.
 const FIRST_LOOK_MS = 400;
@@ -32,11 +20,6 @@ const NOT_STARTED = "ChatGPT read aloud could not start its helper on this Mac."
 let ember: Promise<Ember> | undefined;
 // The helper this window last saw prove itself, which it lends to the interface's other windows.
 let proven: Ember | undefined;
-
-async function run<W, A, E>(command: AtomCommand<W, A, E>, input: W) {
-  const result = await runAtomCommand(appAtomRegistry, command, input, { reportFailure: false });
-  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-}
 
 // Every window of this interface starts Ember in the same terminal, so a second start would end
 // the helper a first window is reading with. A window asks the others for theirs first.
@@ -94,60 +77,26 @@ function codexInstances() {
 }
 
 async function start(): Promise<Ember> {
-  const environmentId = readPrimaryEnvironmentId();
-  const config = environmentId ? readEnvironment(environmentId)?.serverConfig : null;
   // Ember answers on this computer only, so the T3 that starts it must run here too.
-  const here = isElectron || ["127.0.0.1", "localhost"].includes(window.location.hostname);
-  const home = config?.homeDirectory?.replace(/\/+$/, "");
-  if (
-    !environmentId ||
-    !config ||
-    !home ||
-    !here ||
-    !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
-  )
-    throw new Error("ChatGPT read aloud needs T3 Code running on this Mac.");
+  const host = localHost();
+  if (!host) throw new Error("ChatGPT read aloud needs T3 Code running on this Mac.");
   const lent = await borrowed();
   if (lent) return lent;
-  // Given a program it cannot run, T3 starts the user's shell instead, so a missing helper is
-  // found before any terminal opens.
-  const path = `${home}/${HELPER}`;
-  const found = await executeAtomQuery(
-    appAtomRegistry,
-    filesystemEnvironment.getMetadata({ environmentId, input: { paths: [path] } }),
-    { refresh: true, reportFailure: false, signal: AbortSignal.timeout(5_000) },
-  );
-  if (found._tag !== "Success" || found.value.entries[0]?.kind !== "file")
+  // A missing helper is found before any terminal opens.
+  const path = `${host.home}/${HELPER}`;
+  if (!(await programExists(host, path)))
     throw new Error("ChatGPT read aloud's helper is not installed on this Mac.");
   // The port is chosen here, so nothing has to be read back from the terminal.
   const helper = {
     url: `http://127.0.0.1:${49_152 + (crypto.getRandomValues(new Uint16Array(1))[0]! % 16_000)}`,
     key: `${randomUUID()}${randomUUID()}`,
   };
-  const close = () =>
-    run(terminalEnvironment.close, { environmentId, input: { ...TERMINAL, deleteHistory: true } });
-  await close().catch(() => {});
   try {
-    await run(terminalEnvironment.open, {
-      environmentId,
-      input: {
-        ...TERMINAL,
-        cwd: config.cwd,
-        env: {
-          // T3 runs this file in place of a shell when it may be run.
-          T3CODE_TERMINAL_SHELL: path,
-          T3_EMBER_PORT: new URL(helper.url).port,
-          T3_EMBER_KEY: helper.key,
-          T3_EMBER_ORIGIN: window.location.origin,
-        },
-      },
+    await startProgram(host, TERMINAL, path, {
+      T3_EMBER_PORT: new URL(helper.url).port,
+      T3_EMBER_KEY: helper.key,
+      T3_EMBER_ORIGIN: window.location.origin,
     });
-    // T3 cannot tell whether the file may be run. If it could not run it, this ends the shell it
-    // started in its place; Ember reads nothing from the terminal.
-    await run(terminalEnvironment.write, {
-      environmentId,
-      input: { ...TERMINAL, data: " exit\r" },
-    }).catch(() => {});
     const deadline = Date.now() + START_TIMEOUT_MS;
     await new Promise((resolve) => setTimeout(resolve, FIRST_LOOK_MS));
     while (Date.now() < deadline) {
@@ -158,7 +107,7 @@ async function start(): Promise<Ember> {
     // Reported below, as every other way of not starting is.
   }
   // Nothing is left running in the terminal, and T3 is not trusted to have closed it unasked.
-  const closed = await close().then(
+  const closed = await stopProgram(host, TERMINAL).then(
     () => true,
     () => false,
   );
