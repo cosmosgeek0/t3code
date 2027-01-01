@@ -1,0 +1,71 @@
+name: Build custom interface
+run-name: Interface for ${{ inputs.version || 'the newest Nightly' }}
+
+# Builds this copy's interface for one official T3 Code version, with the Ember helper and the
+# updater inside, for ember/interface_update.py on the user's Mac to fetch when T3 updates.
+#
+# It runs when custom changes, for the newest official Nightly custom contains, and by hand or
+# from the updater for any official version: that version's code with custom's changes on top.
+# A build that does not fit or does not start fails here, and the Mac keeps what it has.
+#
+# The build is kept as a workflow artifact for a short time and is not published: T3's trademark
+# policy asks published custom builds to carry their own name.
+# The name starts with custom- so that the sync job leaves this workflow switched on.
+
+on:
+  push:
+    # wip/interface-build is for trying this workflow before it is on custom. The updater takes
+    # builds from custom only.
+    branches: [custom, wip/interface-build]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Official T3 Code version to build for, such as 0.1.19-nightly.20270101.7111. Empty builds for the newest Nightly this branch contains.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-build-interface-${{ github.ref }}-${{ inputs.version || 'newest' }}
+  cancel-in-progress: true
+
+jobs:
+  interface:
+    # Never a macOS runner: this copy is not given them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      T3CODE_TELEMETRY_CHANNEL: dev
+      T3CODE_TELEMETRY_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # Deep enough to reach the merge that brought the newest official Nightly in.
+          fetch-depth: 80
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      - name: Build and pack the interface
+        id: build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash ember/build-interface.sh "$VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: t3-interface-${{ steps.build.outputs.version }}
+          path: .t3/interface-build/out/*
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 14
