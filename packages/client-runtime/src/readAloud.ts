@@ -462,8 +462,26 @@ function spokenWordStart(speech: ReadAloudSpeech, from: number, resumeAt?: numbe
   return at === -1 ? undefined : spokenWordAt(speech.text, at).start;
 }
 
+export interface ReadAloudPart {
+  readonly id: string;
+  readonly text: string;
+}
+
+/** A single playback, with offsets back to the original message rows for clicks and highlights. */
+export function joinReadAloudParts(messages: readonly ReadAloudPart[]) {
+  let markdown = "";
+  const parts = messages.map(({ id, text }, index) => {
+    if (index > 0) markdown += "\n\n";
+    const start = markdown.length;
+    markdown += text;
+    return { id, text, start };
+  });
+  return { markdown, parts };
+}
+
 /** What a reply's host does that changes how the reply shows, and so how it is read. */
 export interface ReadAloudHost {
+  readonly parts?: ReadonlyArray<ReadAloudPart & { readonly start: number }> | undefined;
   /** The host's `windowsDrivePaths` capability; on `false` a `C:\x` in prose is read as written. */
   readonly windowsDrivePaths?: boolean | undefined;
   /** Origins whose thread routes the reply shows as the thread's title, not as an address. */
@@ -585,7 +603,7 @@ export function createReadAloudController(
     readonly id: string;
     readonly markdown: string;
     readonly settings: ReadAloudSettings;
-    readonly words: ReadAloudWords;
+    readonly host: ReadAloudHost;
     readonly speech: ReadAloudSpeech;
   } | null = null;
   // A reply can still be waiting for its words while another one plays.
@@ -650,7 +668,7 @@ export function createReadAloudController(
     const startPaused = resumeAt !== undefined && paused;
     release();
     if (settings.provider === "off" || !speech.text.slice(offset).trim()) return;
-    reading = { id, markdown, settings, words, speech };
+    reading = { id, markdown, settings, speech, host };
     // Environments make speech picked up mid-sentence from the sentence's start, for context.
     // Platform engines cannot start partway into their audio, so they start at the word.
     const leadIn =
@@ -701,7 +719,19 @@ export function createReadAloudController(
             if (word) spokenAt = chunk.start + word.start;
             const position =
               word && readAloudPosition(speech, chunk.start + word.start, chunk.start + word.end);
-            publishHighlight(position ? { id, ...position } : null);
+            if (!position) return publishHighlight(null);
+            const part = host.parts?.findLast((part) => part.start <= position.word.start);
+            if (!part) return publishHighlight({ id, ...position });
+            const local = <T extends { start: number; end: number }>(range: T) => ({
+              ...range,
+              start: range.start - part.start,
+              end: range.end - part.start,
+            });
+            publishHighlight({
+              id: part.id,
+              word: local(position.word),
+              block: local(position.block),
+            });
           });
         if (levelListeners.size) followLevels();
         // Playback can fail while the platform is still activating its audio session.
@@ -752,8 +782,11 @@ export function createReadAloudController(
       if (ahead) void ahead.then(dispose, () => {});
     }
   };
+  const partFor = (id: string) => reading?.host.parts?.find((part) => part.id === id);
   const isReading = (id: string) =>
-    reading?.id === id && state.status !== "idle" && state.status !== "error";
+    (reading?.id === id || partFor(id) !== undefined) &&
+    state.status !== "idle" &&
+    state.status !== "error";
   const controller = {
     getSnapshot: () => state,
     subscribe: (listener: () => void) => {
@@ -763,7 +796,8 @@ export function createReadAloudController(
       };
     },
     getHighlight: () => highlight,
-    getReadingMarkdown: (id: string) => (reading?.id === id ? reading.markdown : undefined),
+    getReadingMarkdown: (id: string) =>
+      partFor(id)?.text ?? (reading?.id === id ? reading.markdown : undefined),
     subscribeHighlight: (listener: () => void) => {
       highlightListeners.add(listener);
       return () => {
@@ -828,9 +862,17 @@ export function createReadAloudController(
      * settings; null when it is not being read.
      */
     jump(id: string, from: number) {
-      return reading && isReading(id)
-        ? start(id, reading.markdown, reading.settings, from, false, undefined, reading.words)
-        : null;
+      if (!reading || !isReading(id)) return null;
+      const offset = from + (partFor(id)?.start ?? 0);
+      return start(
+        reading.id,
+        reading.markdown,
+        reading.settings,
+        offset,
+        false,
+        undefined,
+        reading.host,
+      );
     },
     /**
      * While message `id` is being read, moves to the word at markdown offset `from`: within the
@@ -839,11 +881,20 @@ export function createReadAloudController(
      */
     seek(id: string, from: number) {
       if (!reading || !isReading(id)) return null;
-      const at = spokenWordStart(reading.speech, from);
+      const offset = from + (partFor(id)?.start ?? 0);
+      const at = spokenWordStart(reading.speech, offset);
       if (at === undefined) return null;
       if (at >= chunkFrom && at < chunkEnd && playback?.seek?.(at - chunkStart))
         return Promise.resolve();
-      return start(id, reading.markdown, reading.settings, from, true, undefined, reading.words);
+      return start(
+        reading.id,
+        reading.markdown,
+        reading.settings,
+        offset,
+        true,
+        undefined,
+        reading.host,
+      );
     },
     /** Reads on at `speed`; players that cannot change rate read again from the current word. */
     setSpeed(speed: number) {
@@ -858,15 +909,7 @@ export function createReadAloudController(
       const from = current.speech.sources.slice(spokenAt).find((source) => source >= 0);
       return from === undefined
         ? null
-        : start(
-            current.id,
-            current.markdown,
-            reading.settings,
-            from,
-            true,
-            spokenAt,
-            current.words,
-          );
+        : start(current.id, current.markdown, reading.settings, from, true, spokenAt, current.host);
     },
     /** How loud the reply being read is, from 0 to 1, while it plays. */
     subscribeLevel(listener: (level: number) => void) {

@@ -42,6 +42,7 @@ import { observeResize } from "~/lib/observeResize";
 import { findAssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { RevertConfirmHost, openRevertConfirm } from "./ChatOverlayHosts";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { readAloudController } from "../../speech/readAloud";
 import { SecretRequestCard, fillPendingSecretRequest } from "./SecretRequestCard";
 import { TimelineMinimap } from "./TimelineMinimap";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
@@ -1099,6 +1100,41 @@ describe("MessagesTimeline work rows", () => {
 });
 
 describe("MessagesTimeline messages", () => {
+  it("reads the answer before a short sign-off across a tool call", async () => {
+    const runId = RunId.make("one-answer");
+    const body = "The first paragraph.\n\n" + "The main part of the answer. ".repeat(16).trim();
+    const end = "The temporary entry is now removed.";
+    const toggle = vi.spyOn(readAloudController, "toggle").mockResolvedValue(undefined);
+    onTestFinished(() => {
+      toggle.mockRestore();
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
+    });
+    await using screen = await renderTimeline(
+      [
+        message("Please check.", { runId }, "prompt"),
+        message("Checking now.", { role: "assistant", runId }, "progress"),
+        work("check", { runId, label: "Checked", itemType: "command_execution", tone: "tool" }),
+        message(body, { role: "assistant", runId }, "answer"),
+        work("tidy", { runId, label: "Tidied", itemType: "dynamic_tool", tone: "tool" }),
+        message(end, { role: "assistant", runId }, "sign-off"),
+      ],
+      { latestRun: { runId, status: "completed", startedAt: CREATED_AT, completedAt: CREATED_AT } },
+    );
+    await vi.waitFor(() => expect(screen.buttons("Read aloud")).toHaveLength(1));
+    await click(screen.button("Read aloud"));
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(toggle.mock.calls[0]?.[1]).toBe(`${body}\n\n${end}`);
+
+    await click(screen.button(/^Worked/));
+    expect(screen.text()).toContain("Checking now.");
+    await click(screen.button("Read aloud"));
+    expect(toggle.mock.calls[1]?.[1]).toBe(`${body}\n\n${end}`);
+  });
+
   it("settles when equally long messages have very different rendered heights", async () => {
     const props = baseProps();
     const tall = message("a\n\n".repeat(6000), { role: "assistant" }, "tall");

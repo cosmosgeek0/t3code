@@ -4,7 +4,11 @@ import { Volume2Icon } from "lucide-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { useClientSettings } from "../../hooks/useSettings";
-import { readAloudButtonAction } from "@t3tools/client-runtime/read-aloud";
+import {
+  joinReadAloudParts,
+  readAloudButtonAction,
+  type ReadAloudPart,
+} from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "../../speech/readAloud";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -21,6 +25,7 @@ export function toastReadAloudError(id: string, title: string) {
 type ReadAloudButtonProps = {
   id: string;
   text: string;
+  lead?: readonly ReadAloudPart[] | undefined;
   environmentId: EnvironmentId;
   /** The reply's host's `windowsDrivePaths` capability. */
   windowsDrivePaths: boolean | undefined;
@@ -35,6 +40,7 @@ export function ReadAloudButton(props: ReadAloudButtonProps) {
 function EnabledReadAloudButton({
   id,
   text,
+  lead,
   settings,
   environmentId,
   windowsDrivePaths,
@@ -68,7 +74,9 @@ function EnabledReadAloudButton({
             aria-label={label}
             aria-pressed={reading}
             onClick={async () => {
-              await readAloudController.toggle(id, text, settings, {
+              const reply = lead && joinReadAloudParts([...lead, { id, text }]);
+              await readAloudController.toggle(id, reply?.markdown ?? text, settings, {
+                parts: reply?.parts,
                 windowsDrivePaths,
                 appOrigins: threadLinkOrigins(environmentId),
               });

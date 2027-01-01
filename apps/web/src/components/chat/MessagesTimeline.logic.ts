@@ -735,6 +735,8 @@ type MessagesTimelineRowContent =
       suppressEmptyResponse?: boolean;
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
+      /** Earlier visible parts of this reply, before the message that owns its footer. */
+      readAloudLead?: readonly ChatMessage[];
       revertTurnCount?: number | undefined;
       /** Another of your messages follows directly, so the two sit closer together. */
       groupedWithNext?: boolean;
@@ -751,6 +753,8 @@ type MessagesTimelineRowContent =
       message: ChatMessage;
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
+      /** Earlier visible parts of this reply, before the message that owns its footer. */
+      readAloudLead?: readonly ChatMessage[];
     }
   | {
       kind: "event";
@@ -1793,6 +1797,7 @@ function attachTrailingToolGroupsToAssistant(
       message: row.message,
       showAssistantCopyButton: row.showAssistantCopyButton,
       assistantCopyStreaming: row.assistantCopyStreaming,
+      ...(row.readAloudLead ? { readAloudLead: row.readAloudLead } : {}),
     });
   }
 
@@ -2119,6 +2124,7 @@ export function deriveMessagesTimelineRows(
       })
     : new Map<MessageId, number>();
   const nextRows: MessagesTimelineRow[] = [];
+  let lead: ChatMessage[] | undefined;
   const pendingSecrets: MessagesTimelineRow[] = [];
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
   const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
@@ -2521,6 +2527,13 @@ export function deriveMessagesTimelineRows(
     const timelineEntry = timelineEntries[index];
     if (!timelineEntry) {
       continue;
+    }
+
+    if (
+      (timelineEntry.kind === "message" && timelineEntry.message.role === "user") ||
+      (timelineEntry.kind === "work" && timelineEntry.entry.questionAnswer !== undefined)
+    ) {
+      lead = undefined;
     }
 
     if (input.isWorking && index === activeTurnHeaderIndex) {
@@ -2970,11 +2983,32 @@ export function deriveMessagesTimelineRows(
       terminalAssistantMessageIds.has(timelineEntry.message.id) &&
       !assistantResponseStillInProgress;
 
+    // A tool can separate the main answer from a short sign-off. Read only the
+    // answers the collapsed timeline keeps, even when the work is expanded.
+    const { message, projectedItem } = timelineEntry;
+    if (lead && lead[0]?.runId !== message.runId) lead = undefined;
+    const readAloudLead = showAssistantMeta ? lead : undefined;
+    if (showAssistantMeta) lead = undefined;
+    else if (
+      message.role === "assistant" &&
+      !message.streaming &&
+      message.text.trim() &&
+      (replies?.retained.has(timelineEntry.id) ?? message.id !== input.revealedMessageId) &&
+      timelineEntry.attempt?.status !== "superseded" &&
+      !(
+        projectedItem?.item.type === "assistant_message" &&
+        (projectedItem.item.delivery === "async" || projectedItem.item.phase === "commentary")
+      )
+    ) {
+      (lead ??= []).push(message);
+    }
+
     nextRows.push({
       kind: "message",
       id: timelineEntry.id,
       createdAt: timelineEntry.createdAt,
-      message: timelineEntry.message,
+      message,
+      ...(readAloudLead ? { readAloudLead } : {}),
       ...(timelineEntry.projectedItem === undefined
         ? {}
         : { projectedItem: timelineEntry.projectedItem }),
@@ -3572,6 +3606,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bm.createdAt &&
         a.projectedItem === bm.projectedItem &&
         a.message === bm.message &&
+        shallow(a.readAloudLead, bm.readAloudLead) &&
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&
         a.assistantCopyStreaming === bm.assistantCopyStreaming
       );
@@ -3700,6 +3735,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.showAssistantMeta === bm.showAssistantMeta &&
         a.assistantMetaBelow === bm.assistantMetaBelow &&
         a.suppressEmptyResponse === bm.suppressEmptyResponse &&
+        shallow(a.readAloudLead, bm.readAloudLead) &&
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&
         a.assistantCopyStreaming === bm.assistantCopyStreaming &&
         a.revertTurnCount === bm.revertTurnCount &&

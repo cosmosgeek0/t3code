@@ -8,6 +8,7 @@ import {
   createReadAloudWarmup,
   createTimedWords,
   isAppleWebKit,
+  joinReadAloudParts,
   readAloudButtonAction,
   type SpeechPlayback,
   type SpokenWord,
@@ -388,6 +389,48 @@ it("warms each local model once per interval, and again after a failed request",
     "broken",
     "broken",
   ]);
+});
+
+it("keeps highlights and word clicks local to each part of one reply", async () => {
+  const body = { id: "body", text: "First **word**." };
+  const end = { id: "end", text: "Last word." };
+  const reply = joinReadAloudParts([body, end]);
+  const finished = deferred<void>();
+  const positions: number[] = [];
+  let report: (word: SpokenWord | null) => void = () => {};
+  let spoken = "";
+  const controller = createReadAloudController(async (text) => {
+    spoken = text;
+    return {
+      play: async () => {},
+      pause: () => {},
+      stop: () => finished.resolve(),
+      finished: finished.promise,
+      seek: (at) => {
+        positions.push(at);
+        return true;
+      },
+      words: (listener) => {
+        report = listener;
+        return () => {};
+      },
+    };
+  });
+  const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" as const };
+  const run = controller.toggle(end.id, reply.markdown, settings, { parts: reply.parts });
+  await vi.waitFor(() => expect(controller.getSnapshot().status).toBe("playing"));
+  expect(spoken).toBe("First word.\nLast word.");
+  for (const part of [body, end]) {
+    const at = spoken.indexOf(part === body ? "First" : "Last");
+    report({ start: at, end: at + (part === body ? 5 : 4) });
+    expect(controller.getHighlight()).toMatchObject({ id: part.id, word: { start: 0 } });
+    expect(controller.getReadingMarkdown(part.id)).toBe(part.text);
+    await controller.seek(part.id, 0);
+    expect(positions.at(-1)).toBe(at);
+  }
+  controller.stop();
+  await run;
+  expect(controller.isReading(body.id)).toBe(false);
 });
 
 it("highlights the spoken word by its markdown range, across chunks, while highlighting is on", async () => {
