@@ -4536,7 +4536,7 @@ it.effect("failed session and browser launches release capacity, as does closing
         operation: "open",
         input: { reuseExistingTab: false, show: false },
       });
-      for (let count = 1; count < 7; count++) yield* open;
+      for (let count = 1; count < 29; count++) yield* open;
       const failSession = vi
         .spyOn(manager, "open")
         .mockImplementationOnce(() => Effect.die(new Error("session creation failed")));
@@ -4549,7 +4549,7 @@ it.effect("failed session and browser launches release capacity, as does closing
       let failedSession = yield* PubSub.take(events);
       while (failedSession.type !== "opened") failedSession = yield* PubSub.take(events);
       // A failed launch must not leave a session a viewer can relaunch past the budget.
-      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(7);
+      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(29);
       contextFailure = null;
       pageSetupFailure = new Error("Target page, context or browser has been closed");
       expect(yield* open.pipe(Effect.result)).toMatchObject({ _tag: "Failure" });
@@ -4557,7 +4557,7 @@ it.effect("failed session and browser launches release capacity, as does closing
       // Setup that fails after the page exists must not leave the page or its context open.
       expect(contexts.at(-1)!.close).toHaveBeenCalled();
       expect(contexts.at(-1)!.page.isClosed()).toBe(true);
-      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(7);
+      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(29);
       expect((yield* open).available).toBe(true);
       expect(yield* open.pipe(Effect.flip)).toMatchObject({ reason: "tabLimit" });
       expect(
@@ -4581,7 +4581,7 @@ it.effect("failed session and browser launches release capacity, as does closing
         operation: "status",
         input: {},
       });
-      expect(status.tabs).toHaveLength(8);
+      expect(status.tabs).toHaveLength(30);
     }),
   ).pipe(Effect.provide(layer)),
 );
@@ -4606,16 +4606,8 @@ it.effect("a full server takes back the slot of the longest idle agent tab nobod
       const opened: Array<string> = [];
       for (let index = 0; index < 32; index++) {
         now.mockReturnValue(index);
-        opened.push((yield* open(`agent-${Math.floor(index / 8)}`)).tabId!);
+        opened.push((yield* open(index < 2 ? "agent-other" : "agent-full")).tabId!);
       }
-
-      now.mockReturnValue(100);
-      yield* broker.invoke<PreviewAutomationStatus>({
-        scope: asSession("agent-observer"),
-        operation: "status",
-        tabId: PreviewTabId.make(opened[0]!),
-        input: {},
-      });
 
       // Inside the idle window every desktop tab keeps its slot.
       now.mockReturnValue(29 * 60 * 1000);
@@ -4624,8 +4616,18 @@ it.effect("a full server takes back the slot of the longest idle agent tab nobod
 
       now.mockReturnValue(31 * 60 * 1000);
       // A session at its own limit couldn't use a freed slot, so nothing closes for it.
-      expect(yield* open("agent-3").pipe(Effect.flip)).toMatchObject({ reason: "tabLimit" });
+      expect(yield* open("agent-full").pipe(Effect.flip)).toMatchObject({ reason: "tabLimit" });
       expect(releasedDesktopTabs).toEqual([]);
+      // Even a denied open marks that session's tabs used. Observe the first tab
+      // more recently, then let all tabs become idle again.
+      now.mockReturnValue(31 * 60 * 1000 + 100);
+      yield* broker.invoke<PreviewAutomationStatus>({
+        scope: asSession("agent-observer"),
+        operation: "status",
+        tabId: PreviewTabId.make(opened[0]!),
+        input: {},
+      });
+      now.mockReturnValue(62 * 60 * 1000);
       // Tabs a desktop window shows keep their slots however long they sit idle.
       for (const tabId of opened) shownDesktopTabs.add(tabId);
       expect(yield* open("agent-new").pipe(Effect.flip)).toMatchObject({ reason: "tabLimit" });
