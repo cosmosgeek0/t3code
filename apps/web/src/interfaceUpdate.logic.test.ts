@@ -50,8 +50,10 @@ describe("interfaceUpdatePlan", () => {
     expect(plan({ ...said("ready"), version: BUILT }).action).toBe("prepare");
     expect(plan(said("working", 20))).toMatchObject({ action: "wait" });
     expect(plan(said("working", 20)).notice?.kind).toBe("preparing");
-    // Staged and waiting: nothing is put in place before T3 itself was updated.
-    expect(plan(said("ready", 9_000, { off: ["Read aloud settings"] }))).toEqual({
+    // Staged and waiting: nothing is put in place before T3 itself was updated. Now and then
+    // the updater is asked whether GitHub has a newer build of it.
+    expect(plan(said("ready", 9_000)).action).toBe("prepare");
+    expect(plan(said("ready", 1_000, { off: ["Read aloud settings"] }))).toEqual({
       target: NEXT,
       action: "none",
       notice: { kind: "ready", version: NEXT, behind: false, off: ["Read aloud settings"] },

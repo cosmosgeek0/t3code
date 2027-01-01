@@ -39,7 +39,8 @@ export interface InterfaceUpdatePlan {
 export const RUN_SILENT_AFTER_S = 120;
 // A passing trouble, such as no network, is tried again this often.
 export const RETRY_AFTER_S = 10 * 60;
-// A build that does not fit is looked for again this often: someone may have fitted it.
+// A build that does not fit is looked for again this often: someone may have fitted it. And a
+// build that waits is compared with GitHub's newest this often: a fix may have been built.
 export const RECHECK_AFTER_S = 30 * 60;
 
 /**
@@ -71,7 +72,13 @@ export function interfaceUpdatePlan(input: {
   const { message, thread, off, asking } = told;
   switch (told.state) {
     case "ready":
-      return plan(behind ? "apply" : "none", { kind: "ready", version, behind, off });
+      // While it waits, a fix may reach the branch: the updater looks now and then for a newer build.
+      return plan(behind ? "apply" : age > RECHECK_AFTER_S ? "prepare" : "none", {
+        kind: "ready",
+        version,
+        behind,
+        off,
+      });
     // The folder holds the right build and only this page is the old one.
     case "current":
     case "applied":

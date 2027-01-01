@@ -172,6 +172,16 @@ def built_for(folder):
     return version if isinstance(version, str) and VERSION.fullmatch(version) else None
 
 
+def built_from(folder):
+    """The commit the interface in `folder` was built from, or None when it does not say."""
+    try:
+        with open(os.path.join(folder, "build.json"), encoding="utf-8") as handle:
+            commit = json.load(handle).get("commit")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return commit if isinstance(commit, str) and commit else None
+
+
 def installed_version():
     for app in APPS:
         try:
@@ -600,11 +610,20 @@ def prepare(settings, version, again=False):
         report(settings, version, "current", f"The interface already matches T3 Code {version}.")
         return False
     staged = built_for(settings.staged) == version and os.path.isfile(os.path.join(settings.staged, "index.html"))
+    artifact = None
     if not again and staged:
-        ready(settings, version)
-        return True
+        # What waits may have been built before a fix or a repair reached the branch. A newer
+        # build replaces it; when GitHub cannot be asked, what waits is still good.
+        try:
+            artifact = find_build(settings, version)
+        except Failure:
+            artifact = None
+        newer = (artifact or {}).get("workflow_run", {}).get("head_sha")
+        if not newer or built_from(settings.staged) in (None, newer):
+            ready(settings, version)
+            return True
     report(settings, version, "working", f"Looking for the interface built for T3 Code {version}.")
-    artifact = find_build(settings, version)
+    artifact = artifact or find_build(settings, version)
     if not artifact:
         record = repairs(settings).get(version)
         if record and record.get("result") == "running":

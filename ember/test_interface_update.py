@@ -135,7 +135,8 @@ class Hub:
     def add(self, version, contents=None, number=None, **run):
         """Puts a build up, by default as the build workflow makes one on the repository's branch."""
         number = number or len(self.artifacts) + 1
-        contents = build(version) if contents is None else contents
+        if contents is None:
+            contents = build(version, built={"version": version, "commit": self.head})
         self.stored[f"/stored/{number}"] = contents
         self.runs[number] = {
             "id": number,
@@ -163,6 +164,7 @@ class Hub:
                 "digest": run.get("digest", "sha256:" + hashlib.sha256(contents).hexdigest()),
                 "workflow_run": {
                     "id": number,
+                    "head_sha": self.runs[number]["head_sha"],
                     "head_branch": self.runs[number]["head_branch"],
                     "repository_id": 1,
                     "head_repository_id": 2 if run.get("fork") else 1,
@@ -294,9 +296,21 @@ class UpdateTest(unittest.TestCase):
         # As the interface asks for it: the build waits beside the folder, which is not touched.
         self.assertEqual((code, self.version(), self.version(".staged")), (0, OLD, NEW))
         self.assertEqual(self.state(), ("ready", NEW))
-        fetched = len(self.hub.seen)
+        # Asked again, it looks whether GitHub has a newer build, and fetches nothing when not.
+        stored = [path for store, path, _ in self.hub.seen if store]
         self.assertEqual(self.run_updater(T3_INTERFACE_MODE="prepare")[0], 0)
-        self.assertEqual(len(self.hub.seen), fetched)
+        self.assertEqual(([path for store, path, _ in self.hub.seen if store], self.state()), (stored, ("ready", NEW)))
+        # Without GitHub what waits is still ready.
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_TOKEN_FILE=os.path.join(self.home, "none"))
+        self.assertEqual((code, self.state()), (0, ("ready", NEW)))
+        # A fix reached the branch and was built: the newer build takes the place of the waiting one.
+        self.hub.head = "commit-2"
+        self.hub.add(NEW, build(NEW, built={"version": NEW, "commit": "commit-2"}), number=5)
+        self.assertEqual(self.run_updater(T3_INTERFACE_MODE="prepare")[0], 0)
+        self.assertEqual(interface_update.built_from(self.folder + ".staged"), "commit-2")
+        self.assertEqual((self.state(), self.version()), (("ready", NEW), OLD))
+        self.assertEqual(self.run_updater(T3_INTERFACE_MODE="prepare")[0], 0)
+        self.assertEqual(len([path for store, path, _ in self.hub.seen if store]), len(stored) + 1)
         # A build staged for another version is not put in place for this one.
         code, printed = self.run_updater(T3_INTERFACE_MODE="apply", T3_INTERFACE_VERSION=OLD)
         self.assertEqual((code, self.version()), (1, OLD))
