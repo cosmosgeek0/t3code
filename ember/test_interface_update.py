@@ -7,6 +7,8 @@ import hashlib
 import io
 import json
 import os
+import stat
+import sys
 import tarfile
 import tempfile
 import threading
@@ -23,6 +25,30 @@ REPO = "owner/t3code"
 OLD = "0.1.19-nightly.20261231.7098"
 NEW = "0.1.19-nightly.20270101.7111"
 WORKFLOW = ".github/workflows/custom-build-interface.yml"
+
+# T3's command for chats, as far as the updater uses it. What it is to answer is in plan.json
+# beside it, and every call is written to calls.json.
+FAKE_T3 = """#!%s -I
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+plan = json.load(open(os.path.join(here, "plan.json")))
+calls = os.path.join(here, "calls.json")
+seen = json.load(open(calls)) if os.path.exists(calls) else []
+arguments = sys.argv[1:]
+seen.append({"arguments": arguments, "stdin": sys.stdin.read() if "-" in arguments else "",
+             "environment": sorted(os.environ)})
+json.dump(seen, open(calls, "w"))
+if arguments[:2] == ["thread", "start"]:
+    provider = arguments[arguments.index("--provider") + 1] if "--provider" in arguments else None
+    model = arguments[arguments.index("--model") + 1] if "--model" in arguments else None
+    refusal = plan.get("refuse", {}).get(f"{provider}/{model}")
+    if refusal:
+        print(refusal)
+        sys.exit(1)
+    print(json.dumps({"threadId": "mcp:repair-1", "projectId": "scratch", "runId": "run:1"}))
+elif arguments[:2] == ["thread", "show"]:
+    print(json.dumps({"thread": plan["thread"], "messages": plan.get("messages", []), "error": None}))
+""" % sys.executable
 
 
 def build(version, alter=None, built=None):
@@ -166,7 +192,33 @@ class UpdateTest(unittest.TestCase):
             "T3_INTERFACE_VERSION": NEW,
             "T3_INTERFACE_WAIT": "1.5",
             "T3_INTERFACE_POLL": "0.05",
+            # Never T3's real command: a test must not start a chat in the T3 of whoever runs it.
+            "T3_INTERFACE_T3": os.path.join(self.home, "tools", "t3"),
+            "T3_INTERFACE_CHATS": os.path.join(self.home, "tools"),
+            "HOME": self.home,
         }
+
+    def t3(self, **plan):
+        """Puts a stand-in for T3's command in place; what it is to answer can be changed later."""
+        tools = os.path.join(self.home, "tools")
+        path = self.write(os.path.join(tools, "t3"), FAKE_T3)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        self.plan(**plan)
+
+    def plan(self, **plan):
+        working = {"status": "running", "activeRunId": "run:1", "pendingRequestCount": 0}
+        self.write(os.path.join(self.home, "tools", "plan.json"), json.dumps({"thread": working, **plan}))
+
+    def calls(self, action):
+        try:
+            with open(os.path.join(self.home, "tools", "calls.json"), encoding="utf-8") as handle:
+                return [call for call in json.load(handle) if call["arguments"][1] == action]
+        except OSError:
+            return []
+
+    def repairs(self):
+        with open(self.folder + ".repairs.json", encoding="utf-8") as handle:
+            return json.load(handle)
 
     def write(self, path, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -194,9 +246,10 @@ class UpdateTest(unittest.TestCase):
         told = self.told()
         return told["state"], told["version"]
 
-    def untouched(self):
+    def untouched(self, *but):
         """The interface in place is the old one, and nothing is left waiting or half-fetched."""
-        beside = sorted(name for name in os.listdir(self.home) if name not in ("t3-interface", "token"))
+        known = ("t3-interface", "token", "tools", *but)
+        beside = sorted(name for name in os.listdir(self.home) if name not in known)
         return self.version() == OLD and beside == []
 
     def test_puts_the_matching_build_in_place_keeps_the_one_before_and_goes_back(self):
@@ -221,6 +274,19 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(self.run_updater("rollback")[0], 0)
         self.assertEqual((self.version(), self.version(".previous")), (NEW, OLD))
         self.assertEqual(sorted(os.listdir(self.home)), ["t3-interface", "t3-interface.previous", "token"])
+
+    def test_takes_a_newer_build_of_the_same_version_only_when_asked(self):
+        self.hub.add(NEW)
+        self.assertEqual(self.run_updater()[0], 0)
+        # A fix to our own code gives a new build for the same T3.
+        fixed = {"version": NEW, "commit": "fixed"}
+        self.hub.add(NEW, build(NEW, built=fixed), number=2)
+        fetched = len(self.hub.seen)
+        self.assertEqual((self.run_updater()[0], self.state(), len(self.hub.seen)), (0, ("current", NEW), fetched))
+        self.assertEqual(self.run_updater("refetch")[0], 0)
+        with open(os.path.join(self.folder, "build.json"), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), fixed)
+        self.assertEqual((self.state(), self.version(".previous")), (("applied", NEW), NEW))
 
     def test_stages_a_checked_build_first_and_puts_it_in_place_when_asked(self):
         self.hub.add(NEW)
@@ -322,6 +388,133 @@ class UpdateTest(unittest.TestCase):
         code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
         self.assertEqual((code, len(self.hub.dispatched), self.state()), (0, 2, ("ready", NEW)))
         self.assertEqual((self.version(), self.version(".staged")), (OLD, NEW))
+
+    def fails_to_build(self):
+        self.hub.when_dispatched = lambda: self.hub.add(
+            NEW, number=9, event="workflow_dispatch", conclusion="failure"
+        )
+
+    def test_starts_one_agent_to_fit_a_build_and_stages_what_its_fix_builds(self):
+        self.t3()
+        self.fails_to_build()
+        seen = []
+
+        def agent():
+            # The agent works for a while, then its fix is on the branch and GitHub has built it.
+            time.sleep(0.7)
+            seen.append(self.told())
+            self.plan(thread={"status": "running", "activeRunId": "run:1", "pendingRequestCount": 1})
+            time.sleep(0.7)
+            seen.append(self.told())
+            self.hub.head = "commit-2"
+            self.hub.add(NEW, number=10)
+
+        threading.Thread(target=agent, daemon=True).start()
+        code, printed = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, self.state(), self.version(".staged")), (0, ("ready", NEW), NEW))
+        self.assertEqual(self.version(), OLD)
+        # While the agent worked, the interface could say so and open its chat.
+        self.assertEqual([(told["state"], told["thread"]) for told in seen], [("repairing", "mcp:repair-1")] * 2)
+        self.assertIn("claudeAgent with claude-opus-5-6", seen[0]["message"])
+        self.assertNotIn("waiting for an answer", seen[0]["message"])
+        self.assertIn("It is waiting for an answer in its chat.", seen[1]["message"])
+        self.assertEqual([told["asking"] for told in seen], [False, True])
+        # One agent, Claude's strongest first, in a chat without a project, told where the guide is.
+        (start,) = self.calls("start")
+        chats = self.environment["T3_INTERFACE_CHATS"]
+        self.assertEqual(start["arguments"][2:4], [chats, "-"])
+        self.assertEqual(start["arguments"][start["arguments"].index("--provider") :][:4],
+                         ["--provider", "claudeAgent", "--model", "claude-opus-5-6"])
+        task = start["stdin"]
+        guide = os.path.join(os.path.dirname(os.path.abspath(interface_update.__file__)), "REPAIR.md")
+        for needed in (guide, NEW, f"https://github.com/{REPO}", "https://github.test/runs/9",
+                       f"T3_INTERFACE_FOLDER={self.folder}", f'says "Staged: {NEW}"'):
+            self.assertIn(needed, task)
+        # The agent is told where T3 keeps its sign-in by the guide, never given the sign-in.
+        self.assertNotIn(TOKEN, task + printed)
+        # T3's command runs with the account's surroundings and nothing of this run.
+        self.assertEqual([name for name in start["environment"] if name.startswith("T3")], [])
+        self.assertTrue({"HOME", "PATH"} <= set(start["environment"]))
+        self.assertEqual(self.repairs()[NEW]["result"], "ready")
+
+    def test_a_repair_that_does_not_get_there_changes_nothing_and_is_never_started_twice(self):
+        self.t3(
+            thread={"status": "completed", "activeRunId": None, "pendingRequestCount": 0},
+            messages=[{"role": "user", "text": "task"}, {"role": "assistant", "text": "I could not\nfit the hook."}],
+        )
+        self.fails_to_build()
+        code, printed = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, self.state()), (1, ("repair-failed", NEW)))
+        told = self.told()
+        self.assertEqual(told["thread"], "mcp:repair-1")
+        for said in ("did not get there", "Its last words: I could not fit the hook.", "ember/REPAIR.md"):
+            self.assertIn(said, told["message"])
+        self.assertTrue(self.untouched("t3-interface.repairs.json"))
+        # Asked again, as the interface does now and then: the same answer, and no second agent.
+        for _ in range(2):
+            code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+            self.assertEqual((code, self.state()), (1, ("repair-failed", NEW)))
+        self.assertEqual((len(self.calls("start")), len(self.hub.dispatched)), (1, 1))
+        # Once someone has fitted it, the build is taken like any other.
+        self.hub.head = "commit-2"
+        self.hub.add(NEW, number=10)
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare")
+        self.assertEqual((code, self.state(), len(self.calls("start"))), (0, ("ready", NEW), 1))
+
+    def test_takes_up_a_repair_that_was_under_way_and_gives_it_a_bounded_time(self):
+        self.t3()
+        self.fails_to_build()
+        # The agent never ends and nothing is built: the wait has an end.
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_REPAIR_WAIT="0.1")
+        self.assertEqual((code, self.state()), (1, ("repair-failed", NEW)))
+        self.assertIn("It did not finish in time.", self.told()["message"])
+        self.assertTrue(self.untouched("t3-interface.repairs.json"))
+        # T3 was closed while an agent worked. The next run waits for that agent, starts no other
+        # and asks GitHub for no build of its own.
+        self.write(self.folder + ".repairs.json", json.dumps(
+            {NEW: {"thread": "mcp:repair-1", "time": time.time(), "result": "running", "agent": "a model"}}
+        ))
+        started, asked = len(self.calls("start")), len(self.hub.dispatched)
+        threading.Timer(0.6, lambda: (setattr(self.hub, "head", "commit-2"), self.hub.add(NEW, number=10))).start()
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare")
+        self.assertEqual((code, self.state()), (0, ("ready", NEW)))
+        self.assertEqual((len(self.calls("start")), len(self.hub.dispatched)), (started, asked))
+
+    def test_takes_the_best_agent_t3_has_and_says_so_when_it_has_none(self):
+        # T3's Claude has other models than the ones asked for: it names them, and Opus is taken.
+        self.t3(refuse={
+            "claudeAgent/claude-opus-5-6": "Model claude-opus-5-6 is not advertised by provider claudeAgent. "
+            "Advertised models: claude-sonnet-5-6, claude-opus-6-1, claude-haiku-5-5 and 3 more; search finds them.",
+        }, thread={"status": "completed", "activeRunId": None})
+        self.fails_to_build()
+        self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        models = [call["arguments"][call["arguments"].index("--model") + 1] for call in self.calls("start")]
+        self.assertEqual(models, ["claude-opus-5-6", "claude-opus-6-1"])
+        self.assertEqual(self.repairs()[NEW]["agent"], "claudeAgent with claude-opus-6-1")
+
+    def test_falls_back_to_the_agents_the_interface_names_and_then_to_t3s_default(self):
+        disabled = 'Provider instance "{}" is disabled for project scratch.'
+        self.t3(refuse={"claudeAgent/opus": disabled.format("claudeAgent"), "codex/gpt": disabled.format("codex")},
+                thread={"status": "completed", "activeRunId": None})
+        self.fails_to_build()
+        agents = json.dumps([["claudeAgent", "opus"], ["codex", "gpt"]])
+        self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30", T3_INTERFACE_AGENTS=agents)
+        chosen = [("--provider" in call["arguments"]) for call in self.calls("start")]
+        self.assertEqual(chosen, [True, True, False])
+        self.assertEqual(self.repairs()[NEW]["agent"], "T3's default model")
+
+    def test_says_plainly_when_no_agent_can_be_started_and_keeps_nothing(self):
+        # T3's command is not there, then refuses everything.
+        self.fails_to_build()
+        code, printed = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, self.state()), (1, ("unfit", NEW)))
+        self.assertIn("T3's own command was not found", self.told()["message"])
+        refusal = "No T3 Code project matches the folder."
+        self.t3(refuse={"claudeAgent/claude-opus-5-6": refusal, "claudeAgent/claude-fable-5-2": refusal, "None/None": refusal})
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, self.state()), (1, ("unfit", NEW)))
+        self.assertIn(f"No agent could be started to fit it. T3 said: {refusal}", self.told()["message"])
+        self.assertTrue(self.untouched())
 
     def test_takes_only_a_build_this_repository_made_on_its_own_branch(self):
         for number, run in enumerate(

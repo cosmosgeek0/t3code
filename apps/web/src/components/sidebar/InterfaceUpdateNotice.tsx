@@ -6,7 +6,11 @@ import { useSyncExternalStore } from "react";
 
 import { APP_VERSION } from "../../branding";
 import { interfaceStatus } from "../../interfaceStatus";
-import { interfaceNoticeCopy, interfaceUpdatedCopy } from "../../interfaceUpdate.logic";
+import {
+  interfaceNoticeCopy,
+  interfaceUpdatedCopy,
+  interfaceWithoutCopy,
+} from "../../interfaceUpdate.logic";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
@@ -14,6 +18,7 @@ import { InlineButton } from "../ui/button";
 
 // English like the notice itself, and kept out of T3's translation files.
 const OPEN_CHAT = "Open the repair chat";
+const DETAILS = "Details";
 const DISMISS = "Dismiss";
 const ICONS = { working: RefreshCwIcon, good: CircleCheckIcon, bad: TriangleAlertIcon };
 const ICON_TONES = {
@@ -31,12 +36,14 @@ export function InterfaceUpdateNotice() {
   const status = useSyncExternalStore(interfaceStatus.subscribe, interfaceStatus.get);
   const environmentId = usePrimaryEnvironmentId();
   const navigate = useNavigate();
-  const { notice, updated } = status;
+  const { notice, updated, without } = status;
   const copy = notice
     ? interfaceNoticeCopy(notice, APP_VERSION)
     : updated
       ? interfaceUpdatedCopy(updated)
-      : null;
+      : without.length > 0
+        ? interfaceWithoutCopy(without)
+        : null;
   if (!copy) return null;
   const Icon = ICONS[copy.tone];
   const thread = notice && "thread" in notice ? notice.thread : null;
@@ -45,7 +52,7 @@ export function InterfaceUpdateNotice() {
       <Icon className={ICON_TONES[copy.tone]} />
       <AlertTitle>{copy.head}</AlertTitle>
       <AlertDescription>
-        {copy.body}
+        {copy.body}{" "}
         {thread && environmentId ? (
           <InlineButton
             onClick={() =>
@@ -59,6 +66,14 @@ export function InterfaceUpdateNotice() {
           >
             {OPEN_CHAT}
           </InlineButton>
+        ) : null}
+        {copy.detail ? (
+          <details className="mt-1">
+            <summary className="cursor-pointer">{DETAILS}</summary>
+            <p className="max-h-40 overflow-y-auto break-words whitespace-pre-wrap">
+              {copy.detail}
+            </p>
+          </details>
         ) : null}
       </AlertDescription>
       {!notice && updated ? (

@@ -14,6 +14,8 @@ another version is waiting, and again when it finds itself in a T3 it was not bu
   interface_update.py prepare    fetch and check it, and leave it staged beside the folder
   interface_update.py apply      put the staged build in place
   interface_update.py rollback   put the folder kept from before back
+  interface_update.py refetch    fetch the newest build for the installed T3 again and put it in
+                                 place, though the version is the same: after a fix to our code
   interface_update.py status     say what is in place, staged and kept
 
 The interface folder is ~/.agents/t3-interface. Beside it lie .staged (a checked build waiting),
@@ -26,16 +28,27 @@ is still at work. The states it writes:
   ready     a checked build for that version is staged
   current   the folder already holds that version
   applied   the staged build was put in place
-  unfit     GitHub could not build the interface for that version: a change does not fit
+  unfit     GitHub could not build the interface for that version: a change does not fit,
+            and no agent could be started to fit it
+  repairing an agent in a T3 chat is fitting it; the chat's id is written beside the state
+  repair-failed  the agent did not get there; nothing was changed on this Mac
   failed    anything else went wrong (no network, no sign-in); trying again later may work
+
+When a build does not fit, this starts one agent in a T3 chat of its own, with T3's command for
+chats, and points it at REPAIR.md beside this file. It does that once for a version and never
+again: what came of it is kept in .repairs.json beside the folder. It then waits for the build
+the agent's fix produces and stages it.
 
 The build is fetched with the GitHub sign-in T3 keeps on this Mac. It is read when needed, sent
 to api.github.com and nowhere else, and never printed or stored. Python 3.9 standard library.
 
 Settings from the environment, all optional: T3_INTERFACE_MODE (as above), T3_INTERFACE_VERSION
-(the T3 version to match; by hand it is read from the installed app), T3_INTERFACE_FOLDER, and
-for tests T3_INTERFACE_API, T3_INTERFACE_REPO, T3_INTERFACE_BRANCH, T3_INTERFACE_TOKEN_FILE,
-T3_INTERFACE_WAIT and T3_INTERFACE_POLL in seconds.
+(the T3 version to match; by hand it is read from the installed app), T3_INTERFACE_FOLDER,
+T3_INTERFACE_T3 (T3's own command, ~/.t3/bin/t3), T3_INTERFACE_CHATS (the folder of T3's chats
+without a project, ~/.t3/scratch), T3_INTERFACE_AGENTS (which agents to try, in order, as a JSON
+list of [provider, model] pairs), and for tests T3_INTERFACE_API, T3_INTERFACE_REPO,
+T3_INTERFACE_BRANCH, T3_INTERFACE_TOKEN_FILE, and in seconds T3_INTERFACE_WAIT,
+T3_INTERFACE_POLL and T3_INTERFACE_REPAIR_WAIT.
 """
 import ctypes
 import hashlib
@@ -44,7 +57,9 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
+import subprocess
 import sys
 import tarfile
 import time
@@ -63,6 +78,12 @@ STATUS = "interface-update.json"
 MAX_BYTES = 600 * 1024 * 1024
 # Events a build of the branch itself comes from. A pull request's run is anyone's.
 TRUSTED_EVENTS = ("push", "workflow_dispatch")
+# The agents asked to fit a build when the interface names none: Claude's strongest first. After
+# them comes whatever model T3 starts a chat with by default.
+AGENTS = (("claudeAgent", "claude-opus-5-6"), ("claudeAgent", "claude-fable-5-2"))
+# What an agent is told apart from the guide: only these settings, when they are not the usual.
+TOLD = ("T3_INTERFACE_FOLDER", "T3_INTERFACE_REPO", "T3_INTERFACE_BRANCH", "T3_INTERFACE_API", "T3_INTERFACE_TOKEN_FILE")
+KEEP_REPAIRS = 60 * 24 * 3600
 
 
 class Failure(Exception):
@@ -72,12 +93,24 @@ class Failure(Exception):
 class Unfit(Failure):
     """GitHub tried to build the interface for a version and could not."""
 
-    def __init__(self, version, url):
+    def __init__(self, version, url, why=""):
         super().__init__(
             f"GitHub could not build the interface for T3 Code {version}: "
-            f"an official change does not fit one of ours. {url}".strip()
+            f"an official change does not fit one of ours. {url} {why}".strip()
         )
         self.url = url
+
+
+class RepairFailed(Failure):
+    """An agent was started to fit the interface to a version and did not get there."""
+
+    def __init__(self, version, thread, why):
+        super().__init__(
+            f"A repair agent tried to fit the interface to T3 Code {version} and did not get there. {why} "
+            "Next: open the repair chat to see how far it got, then have a person or a stronger agent "
+            "go on from ember/REPAIR.md in the repository."
+        )
+        self.thread = thread
 
 
 class Settings:
@@ -90,10 +123,36 @@ class Settings:
         self.token_file = os.path.expanduser(get("T3_INTERFACE_TOKEN_FILE") or TOKEN_FILE)
         self.wait = float(get("T3_INTERFACE_WAIT") or 15 * 60)
         self.poll = float(get("T3_INTERFACE_POLL") or 15)
+        self.repair_wait = float(get("T3_INTERFACE_REPAIR_WAIT") or 3 * 3600)
+        self.t3 = os.path.expanduser(get("T3_INTERFACE_T3") or "~/.t3/bin/t3")
+        self.chats = os.path.expanduser(get("T3_INTERFACE_CHATS") or "~/.t3/scratch")
+        self.agents = agents_named(get("T3_INTERFACE_AGENTS"))
+        self.given = {name: get(name) for name in TOLD if get(name)}
+        # What T3's command runs with: the account's own surroundings and nothing of this run.
+        self.surroundings = {
+            name: get(name)
+            for name in ("HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "T3CODE_HOME")
+            if get(name)
+        }
         self.told = None
         self.staged = self.folder + ".staged"
         self.previous = self.folder + ".previous"
         self.lock = self.folder + ".updating"
+        self.repairs = self.folder + ".repairs.json"
+
+
+def agents_named(text):
+    """The [provider, model] pairs the interface named, or the usual ones."""
+    try:
+        named = json.loads(text or "null")
+    except ValueError:
+        named = None
+    pairs = [
+        (pair[0], pair[1])
+        for pair in (named if isinstance(named, list) else [])
+        if isinstance(pair, list) and len(pair) == 2 and all(isinstance(part, str) and part for part in pair)
+    ]
+    return pairs[:6] or list(AGENTS)
 
 
 def say(line):
@@ -237,18 +296,18 @@ def find_build(settings, version):
     return None
 
 
-def runs_for(settings, version):
-    """This version's builds of the branch as it is now, newest first."""
+def runs_now(settings):
+    """The builds of the branch as it is now, newest first."""
     workflow = urllib.parse.quote(os.path.basename(WORKFLOW))
     branch = urllib.parse.quote(settings.branch, safe="")
     head = (asked(settings, f"/repos/{settings.repo}/git/ref/heads/{settings.branch}").get("object") or {}).get("sha")
     runs = asked(settings, f"/repos/{settings.repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=30")
-    # The build names its run after the version it is for.
-    return [
-        run
-        for run in runs.get("workflow_runs", [])
-        if isinstance(run, dict) and head and run.get("head_sha") == head and version in str(run.get("display_title"))
-    ]
+    return [run for run in runs.get("workflow_runs", []) if isinstance(run, dict) and head and run.get("head_sha") == head]
+
+
+def runs_for(settings, version):
+    """Those of them that were asked for `version`: the build names its run after it."""
+    return [run for run in runs_now(settings) if version in str(run.get("display_title"))]
 
 
 def build_on_github(settings, version):
@@ -362,16 +421,200 @@ def swap(one, other):
     os.rename(aside, one)
 
 
-def prepare(settings, version):
+def repairs(settings):
+    """What came of each repair so far, by version."""
+    try:
+        with open(settings.repairs, encoding="utf-8") as handle:
+            kept = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return {
+        version: record
+        for version, record in (kept.items() if isinstance(kept, dict) else [])
+        if isinstance(record, dict) and isinstance(record.get("thread"), str) and isinstance(record.get("time"), (int, float))
+    }
+
+
+def keep_repair(settings, version, record):
+    kept = {v: r for v, r in repairs(settings).items() if time.time() - r["time"] < KEEP_REPAIRS}
+    kept[version] = record
+    temporary = settings.repairs + ".new"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(kept, handle)
+    os.replace(temporary, settings.repairs)
+
+
+def t3(settings, *arguments, text=None):
+    """Runs T3's own command for chats: its exit code and everything it printed."""
+    try:
+        done = subprocess.run(
+            [settings.t3, "thread", *arguments],
+            input=text,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env={"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", **settings.surroundings},
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise Failure("T3's own command did not answer.") from None
+    return done.returncode, done.stdout.strip(), (done.stderr.strip() or done.stdout.strip())
+
+
+def updater_command(settings, version, mode):
+    """This program as an agent has to run it, with the settings this run was given."""
+    named = {**settings.given, "T3_INTERFACE_VERSION": version}
+    settings_text = " ".join(f"{name}={shlex.quote(value)}" for name, value in sorted(named.items()))
+    return f"env {settings_text} /usr/bin/python3 -I {shlex.quote(os.path.abspath(__file__))} {mode}"
+
+
+def repair_task(settings, version, url):
+    guide = os.path.join(os.path.dirname(os.path.abspath(__file__)), "REPAIR.md")
+    return f"""You are the repair agent for the custom T3 Code interface on this Mac. Nobody is watching. Work on your own until it is done or you are sure it cannot be done.
+
+The interface could not be built for T3 Code {version}: an official change does not fit one of this repository's own changes, or the build failed for another reason.
+
+Read the guide first and follow it exactly: {guide}
+(It is also ember/REPAIR.md in the repository, on the branch named below.)
+
+The facts of this repair:
+- T3 Code version to fit: {version}
+- Repository: https://github.com/{settings.repo}
+- Branch the interface is built from: {settings.branch}
+- The build that failed: {url or "not known; find it in the repository's Actions"}
+- To see where the updater stands: {updater_command(settings, version, "status")}
+- To have the updater fetch the build once it exists: {updater_command(settings, version, "prepare")}
+
+Your work is done when the first command says "Staged: {version}". Work only inside this chat's own folder, which is your current directory, and delete everything you put there before you finish. End with a short plain report: what did not fit, what you changed, and whether the build is staged.
+"""
+
+
+def start_agent(settings, version, url):
+    """Starts one agent in a T3 chat of its own to fit the build: the chat's id and who it is."""
+    if not (os.path.isfile(settings.t3) and os.access(settings.t3, os.X_OK)):
+        raise Failure(f"T3's own command was not found at {settings.t3}.")
+    if not os.path.isdir(settings.chats):
+        raise Failure(f"T3's folder for chats without a project was not found at {settings.chats}.")
+    task = repair_task(settings, version, url)
+    waiting = [*settings.agents, (None, None)]
+    tried, said = set(), ""
+    while waiting:
+        provider, model = waiting.pop(0)
+        if (provider, model) in tried:
+            continue
+        tried.add((provider, model))
+        choice = ["--provider", provider, "--model", model] if provider else []
+        title = f"Fit the interface to T3 Code {version}"
+        code, printed, said = t3(settings, "start", settings.chats, "-", "--title", title, "--json", *choice, text=task)
+        try:
+            thread = json.loads(printed).get("threadId") if code == 0 else None
+        except (ValueError, AttributeError):
+            thread = None
+        if isinstance(thread, str) and thread:
+            return thread, f"{provider} with {model}" if provider else "T3's default model"
+        # T3 names the models a provider has when it does not have the one asked for.
+        offered = re.search(r"Advertised models: ([^\n]*)", said)
+        if provider and offered:
+            slugs = [slug.strip(" .") for slug in offered.group(1).split(" and ")[0].split(",")]
+            for wanted in ("opus", "fable"):
+                better = next((slug for slug in slugs if wanted in slug.lower()), None)
+                if better:
+                    waiting.insert(0, (provider, better))
+                    break
+    raise Failure(f"No agent could be started to fit it. T3 said: {said.splitlines()[-1][:300] if said else 'nothing'}")
+
+
+def chat(settings, thread):
+    """Where an agent's chat stands: whether it still works, waits for an answer, and its last words."""
+    code, printed, _ = t3(settings, "show", thread, "--json", "--messages", "1")
+    try:
+        shown = json.loads(printed) if code == 0 else None
+        about = shown["thread"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    words = [m.get("text") for m in shown.get("messages") or [] if isinstance(m, dict) and m.get("role") == "assistant"]
+    return {
+        "working": about.get("status") == "running" or bool(about.get("activeRunId")),
+        "asking": bool(about.get("pendingRequestCount")),
+        "words": " ".join(str(words[-1]).split())[:200] if words else "",
+    }
+
+
+def follow_repair(settings, version, record):
+    """Waits for the build an agent's fix produces; it is the agent's whole proof of success."""
+    thread = record["thread"]
+    deadline = record["time"] + settings.repair_wait
+    unread = 0
+    while True:
+        artifact = find_build(settings, version)
+        if artifact:
+            keep_repair(settings, version, {**record, "result": "ready"})
+            return artifact
+        now = chat(settings, thread)
+        unread = 0 if now else unread + 1
+        # A fix that was pushed is built under the branch's own name, not the version's.
+        building = any(run.get("status") != "completed" for run in runs_now(settings))
+        if now and not now["working"] and not building:
+            why = f"Its last words: {now['words']}" if now["words"] else "It ended without a word."
+        elif time.time() > deadline:
+            why = "It did not finish in time."
+        elif unread >= 5:
+            raise Failure("The repair chat could not be read. It is looked at again later.")
+        else:
+            asking = bool(now and now["asking"])
+            report(
+                settings,
+                version,
+                "repairing",
+                f"A repair agent ({record.get('agent', 'in T3')}) is fitting the interface to T3 Code {version}."
+                + (" It is waiting for an answer in its chat." if asking else ""),
+                thread=thread,
+                asking=asking,
+            )
+            # Slower than a build is followed: each look starts T3's command once.
+            time.sleep(settings.poll * 3)
+            continue
+        keep_repair(settings, version, {**record, "result": "failed", "why": why})
+        raise RepairFailed(version, thread, why)
+
+
+def repair(settings, version, unfit):
+    """Has an agent fit the build, once for a version: the build that comes of it."""
+    record = repairs(settings).get(version)
+    if record and record.get("result") == "failed":
+        raise RepairFailed(version, record["thread"], str(record.get("why", "")))
+    if not record:
+        try:
+            thread, agent = start_agent(settings, version, unfit.url)
+        except Failure as failure:
+            raise Unfit(version, unfit.url, str(failure)) from None
+        record = {"thread": thread, "time": int(time.time()), "result": "running", "agent": agent, "url": unfit.url}
+        keep_repair(settings, version, record)
+        say(f"Started a repair agent ({agent}) in the T3 chat {thread}.")
+    return follow_repair(settings, version, record)
+
+
+def prepare(settings, version, again=False):
     """Leaves a checked build for `version` staged beside the folder. True when one is needed."""
-    if built_for(settings.folder) == version:
+    if not again and built_for(settings.folder) == version:
         report(settings, version, "current", f"The interface already matches T3 Code {version}.")
         return False
-    if built_for(settings.staged) == version and os.path.isfile(os.path.join(settings.staged, "index.html")):
+    staged = built_for(settings.staged) == version and os.path.isfile(os.path.join(settings.staged, "index.html"))
+    if not again and staged:
         ready(settings, version)
         return True
     report(settings, version, "working", f"Looking for the interface built for T3 Code {version}.")
-    artifact = find_build(settings, version) or build_on_github(settings, version)
+    artifact = find_build(settings, version)
+    if not artifact:
+        record = repairs(settings).get(version)
+        if record and record.get("result") == "running":
+            # A repair that was under way when this program last ended is taken up again.
+            artifact = follow_repair(settings, version, record)
+        else:
+            try:
+                artifact = build_on_github(settings, version)
+            except Unfit as unfit:
+                artifact = repair(settings, version, unfit)
     fetching = f"{settings.folder}.fetching-{os.getpid()}"
     shutil.rmtree(fetching, ignore_errors=True)
     os.makedirs(os.path.join(fetching, "unpacked"))
@@ -440,6 +683,8 @@ def status(settings):
         say(f"Last said, {ago} seconds ago, about {told['version']}: {told['state']}. {told['message']}")
     except (OSError, ValueError, KeyError, TypeError):
         say("Nothing said yet.")
+    for version, record in repairs(settings).items():
+        say(f"Repair for {version}: {record.get('result')}, by {record.get('agent')}, in the T3 chat {record['thread']}.")
 
 
 def alone(settings):
@@ -461,8 +706,8 @@ def main(arguments, environment):
     if mode == "status":
         status(settings)
         return 0
-    if mode not in ("update", "prepare", "apply", "rollback"):
-        say("Use one of: update (the default), prepare, apply, rollback, status.")
+    if mode not in ("update", "prepare", "apply", "rollback", "refetch"):
+        say("Use one of: update (the default), prepare, apply, rollback, refetch, status.")
         return 2
     try:
         if not os.path.isfile(os.path.join(settings.folder, "index.html")):
@@ -472,11 +717,11 @@ def main(arguments, environment):
         say(str(failure))
         return 1
     try:
-        if mode in ("update", "prepare"):
+        if mode in ("update", "prepare", "refetch"):
             version = version or installed_version()
             if not VERSION.fullmatch(version):
                 raise Failure("That is not a T3 Code version.")
-            if prepare(settings, version) and mode == "update":
+            if prepare(settings, version, again=mode == "refetch") and mode != "prepare":
                 apply(settings, version)
         elif mode == "apply":
             apply(settings, version or None)
@@ -485,6 +730,9 @@ def main(arguments, environment):
         return 0
     except Unfit as unfit:
         report(settings, version, "unfit", f"The interface was left as it is. {unfit}", url=unfit.url)
+        return 1
+    except RepairFailed as failed:
+        report(settings, version, "repair-failed", f"The interface was left as it is. {failed}", thread=failed.thread)
         return 1
     except Failure as failure:
         report(settings, version or built_for(settings.staged), "failed", f"The interface was left as it is. {failure}")

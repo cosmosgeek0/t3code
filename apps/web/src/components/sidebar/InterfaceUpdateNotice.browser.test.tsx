@@ -64,16 +64,21 @@ it("says where the interface stands until that changes, and asks again before an
     await page.getByRole("button", { name: "Confirm" }).click();
     expect([await accepted, installed.length]).toEqual([true, 2]);
 
+    // The updater's whole account is one press away and does not push the rest out of reach.
+    const account = "A repair agent did not get there. ".repeat(30).trim();
     interfaceStatus.show({
       kind: "unfit",
       version: NEXT,
       behind: false,
       thread: null,
-      message: "",
+      message: account,
     });
     await expect
       .element(screen.getByText("Not ready: your interface does not fit T3 Nightly 7124"))
       .toBeVisible();
+    await expect.element(screen.getByText(account)).not.toBeVisible();
+    await screen.getByText("Details").click();
+    await expect.element(screen.getByText(account)).toBeVisible();
     const held = installLocalUpdate(bridge, NEXT);
     await expect.element(question).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();

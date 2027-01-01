@@ -21,6 +21,8 @@ export interface InterfaceStatus {
   readonly updated: InterfaceUpdated | null;
   /** Whether this interface has an updater, and so a word to say about updates. */
   readonly guards: boolean;
+  /** The features the build in use was made without, said for as long as it is in use. */
+  readonly without: ReadonlyArray<string>;
 }
 
 function readUpdated(): InterfaceUpdated | null {
@@ -33,7 +35,7 @@ function readUpdated(): InterfaceUpdated | null {
   }
 }
 
-let status: InterfaceStatus = { notice: null, updated: null, guards: false };
+let status: InterfaceStatus = { notice: null, updated: null, guards: false, without: [] };
 let loaded = false;
 const listeners = new Set<() => void>();
 
@@ -60,6 +62,9 @@ export const interfaceStatus = {
     const shown = interfaceStatus.get();
     if (shown.guards && JSON.stringify(shown.notice) === JSON.stringify(notice)) return;
     publish({ ...shown, notice, guards: true });
+  },
+  builtWithout(without: ReadonlyArray<string>) {
+    if (without.length > 0) publish({ ...interfaceStatus.get(), without });
   },
   /** Before the swap: the reload that follows forgets everything but this. */
   expectUpdated(updated: InterfaceUpdated) {

@@ -5,9 +5,12 @@ import {
   interfaceNotReadyQuestion,
   interfaceReadyFor,
   interfaceUpdatePlan,
+  interfaceWithoutCopy,
+  parseBuiltWithout,
   parseInterfaceUpdated,
   parseInterfaceUpdateStatus,
   pendingAppUpdate,
+  repairAgents,
   shortAppVersion,
 } from "./interfaceUpdate.logic";
 
@@ -23,6 +26,7 @@ const said = (state: string, age = 0, more: Partial<InterfaceUpdateStatus> = {})
     time: NOW - age,
     thread: null,
     off: [],
+    asking: false,
     ...more,
   }) satisfies InterfaceUpdateStatus;
 
@@ -57,9 +61,9 @@ describe("interfaceUpdatePlan", () => {
   it("starts the updater again when its run died, which a reload or a restart of T3 can do", () => {
     expect(plan(said("working", 119)).action).toBe("wait");
     expect(plan(said("working", 121)).action).toBe("prepare");
-    expect(plan(said("repairing", 30, { thread: "mcp:1" }))).toMatchObject({
+    expect(plan(said("repairing", 30, { thread: "mcp:1", asking: true }))).toMatchObject({
       action: "wait",
-      notice: { kind: "fitting", thread: "mcp:1" },
+      notice: { kind: "fitting", thread: "mcp:1", asking: true },
     });
     expect(plan(said("repairing", 500, { thread: "mcp:1" }))).toMatchObject({
       action: "prepare",
@@ -141,23 +145,64 @@ describe("what the interface says and asks", () => {
       head: "Interface ready for T3 Nightly 7124",
       body: "Update T3 whenever you like. The matching interface is put in place right after. This build leaves out, until it is fitted: Read aloud.",
     });
-    const fitting = { ...at, kind: "fitting", thread: "mcp:1", message: "" } as const;
-    expect(interfaceNoticeCopy(fitting, BUILT).head).toBe(
-      "Not ready: your interface does not fit T3 Nightly 7124 yet",
+    const fitting = { ...at, kind: "fitting", thread: "mcp:1", asking: false } as const;
+    expect(interfaceNoticeCopy(fitting, BUILT)).toMatchObject({
+      head: "Not ready: your interface does not fit T3 Nightly 7124 yet",
+      body: "An official change collides with one of ours. A repair agent is fitting it now. Wait with the update until this says ready.",
+    });
+    expect(interfaceNoticeCopy({ ...fitting, asking: true }, BUILT).body).toContain(
+      "A repair agent is fitting it now. It is waiting for an answer in its chat.",
     );
-    const unfit = { ...at, kind: "unfit", thread: null, message: "Ask a person." } as const;
-    expect(interfaceNoticeCopy(unfit, BUILT).body).toBe(
-      "It could not be fitted automatically. Nothing is broken: keep the update waiting and go on working. Ask a person.",
-    );
+    const unfit = { ...at, kind: "unfit", thread: null, message: "All the updater said." } as const;
+    expect(interfaceNoticeCopy(unfit, BUILT)).toMatchObject({
+      body: "It could not be fitted automatically. Nothing is broken: keep the update waiting and go on working. The repair chat shows how far it got. A person or a stronger agent can go on from there.",
+      detail: "All the updater said.",
+    });
     expect(interfaceNoticeCopy({ ...unfit, behind: true }, BUILT).body).toContain(
       "T3 is now Nightly 7124, and this is still the interface built for Nightly 7098",
     );
   });
 
+  it("names the agents to try for a repair: Claude's Opus, then Fable, then what else is ready", () => {
+    const model = (slug: string, more: object = {}) => ({ slug, name: slug, ...more });
+    const provider = (instanceId: string, driver: string, models: ReturnType<typeof model>[]) => ({
+      instanceId,
+      driver,
+      enabled: true,
+      installed: true,
+      status: "ready",
+      models,
+    });
+    const claude = provider("claudeAgent", "claudeAgent", [
+      model("claude-sonnet-5-6", { isDefault: true }),
+      model("claude-opus-4-6", { isLegacy: true }),
+      model("claude-opus-5-6"),
+      model("claude-fable-5-2"),
+    ]);
+    const codex = provider("codex", "codex", [
+      model("gpt-old", { isLegacy: true }),
+      model("gpt-5.5"),
+    ]);
+    expect(
+      repairAgents([codex, claude, { ...provider("cursor", "cursor", []), enabled: false }]),
+    ).toEqual([
+      ["claudeAgent", "claude-opus-5-6"],
+      ["claudeAgent", "claude-fable-5-2"],
+      ["codex", "gpt-5.5"],
+    ]);
+    // Claude without those two is still asked before another provider.
+    const plain = { ...claude, models: [model("claude-sonnet-5-6", { isDefault: true })] };
+    expect(repairAgents([codex, plain])).toEqual([
+      ["claudeAgent", "claude-sonnet-5-6"],
+      ["codex", "gpt-5.5"],
+    ]);
+    expect(repairAgents([{ ...claude, status: "error" }])).toEqual([]);
+  });
+
   it("reads the updater's word and nothing else", () => {
-    const status = said("ready", 0, { thread: "mcp:1", off: ["Read aloud"] });
+    const status = said("ready", 0, { thread: "mcp:1", off: ["Read aloud"], asking: true });
     expect(parseInterfaceUpdateStatus(JSON.stringify(status))).toEqual(status);
-    const { thread: _thread, off: _off, ...plain } = status;
+    const { thread: _thread, off: _off, asking: _asking, ...plain } = status;
     expect(parseInterfaceUpdateStatus(JSON.stringify(plain))).toEqual(said("ready"));
     // Where no status file is, T3 serves the interface's own page in its place.
     expect(parseInterfaceUpdateStatus("<!doctype html><html></html>")).toBeNull();
@@ -171,5 +216,17 @@ describe("what the interface says and asks", () => {
     });
     expect(parseInterfaceUpdated("{")).toBeNull();
     expect(parseInterfaceUpdated(null)).toBeNull();
+    // What the build in use was made without, from its own build.json.
+    const built = {
+      version: NEXT,
+      off: [{ file: "a.ts", feature: "Read aloud" }, { file: "b.ts" }],
+    };
+    expect(parseBuiltWithout(JSON.stringify(built))).toEqual(["Read aloud"]);
+    expect(parseBuiltWithout(JSON.stringify({ version: NEXT }))).toEqual([]);
+    expect(parseBuiltWithout("<!doctype html>")).toEqual([]);
+    expect(interfaceWithoutCopy(["Read aloud"])).toMatchObject({
+      head: "One feature is off in this interface",
+      body: "Left out of this build because it does not fit this T3 yet: Read aloud. It comes back with an update once it has been fitted.",
+    });
   });
 });

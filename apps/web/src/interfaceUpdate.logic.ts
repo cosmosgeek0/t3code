@@ -9,6 +9,8 @@ export interface InterfaceUpdateStatus {
   readonly thread: string | null;
   /** The features the build was made without. */
   readonly off: ReadonlyArray<string>;
+  /** Whether that agent is waiting for an answer in its chat. */
+  readonly asking: boolean;
 }
 
 /**
@@ -18,7 +20,7 @@ export interface InterfaceUpdateStatus {
 export type InterfaceNotice = { readonly version: string; readonly behind: boolean } & (
   | { readonly kind: "preparing" }
   | { readonly kind: "ready"; readonly off: ReadonlyArray<string> }
-  | { readonly kind: "fitting"; readonly thread: string | null; readonly message: string }
+  | { readonly kind: "fitting"; readonly thread: string | null; readonly asking: boolean }
   | { readonly kind: "unfit"; readonly thread: string | null; readonly message: string }
   | { readonly kind: "unreachable"; readonly message: string }
 );
@@ -66,7 +68,7 @@ export function interfaceUpdatePlan(input: {
   const preparing: InterfaceNotice = { kind: "preparing", version, behind };
   if (told === null) return plan("prepare", preparing);
   const age = now - told.time;
-  const { message, thread, off } = told;
+  const { message, thread, off, asking } = told;
   switch (told.state) {
     case "ready":
       return plan(behind ? "apply" : "none", { kind: "ready", version, behind, off });
@@ -82,7 +84,7 @@ export function interfaceUpdatePlan(input: {
         version,
         behind,
         thread,
-        message,
+        asking,
       });
     case "unfit":
     case "repair-failed":
@@ -127,12 +129,55 @@ export function interfaceReadyFor(
   return version === built || (notice?.kind === "ready" && notice.version === version);
 }
 
+/**
+ * The agents to try, best first, for fitting a build that does not fit: Claude's Opus, then
+ * Fable, then what else Claude has, then every other provider that is ready, each with the model
+ * it starts with. T3's own default comes after these, in the updater.
+ */
+export function repairAgents(
+  providers: ReadonlyArray<{
+    readonly instanceId: string;
+    readonly driver: string;
+    readonly enabled: boolean;
+    readonly installed: boolean;
+    readonly status: string;
+    readonly models: ReadonlyArray<{
+      readonly slug: string;
+      readonly name: string;
+      readonly isDefault?: boolean | undefined;
+      readonly isLegacy?: boolean | undefined;
+    }>;
+  }>,
+): ReadonlyArray<readonly [provider: string, model: string]> {
+  const agents: Array<readonly [string, string]> = [];
+  // A warning still runs; an error or a switched-off provider does not.
+  const ready = providers.filter(
+    (p) => p.enabled && p.installed && (p.status === "ready" || p.status === "warning"),
+  );
+  const claude = ready.filter((provider) => provider.driver === "claudeAgent");
+  for (const wanted of [/opus/i, /fable/i]) {
+    for (const provider of claude) {
+      const model = provider.models.find(
+        ({ slug, name, isLegacy }) => !isLegacy && (wanted.test(slug) || wanted.test(name)),
+      );
+      if (model) agents.push([provider.instanceId, model.slug]);
+    }
+  }
+  for (const provider of [...claude, ...ready.filter((p) => !claude.includes(p))]) {
+    const model =
+      provider.models.find((m) => m.isDefault) ?? provider.models.find((m) => !m.isLegacy);
+    if (model && !agents.some(([id]) => id === provider.instanceId))
+      agents.push([provider.instanceId, model.slug]);
+  }
+  return agents.slice(0, 6);
+}
+
 /** The updater's last word, or null when `text` is not that: nothing written yet, or a page. */
 export function parseInterfaceUpdateStatus(text: string): InterfaceUpdateStatus | null {
   try {
     const told: unknown = JSON.parse(text);
     if (typeof told !== "object" || told === null) return null;
-    const { version, state, message, time, thread, off } = told as Record<string, unknown>;
+    const { version, state, message, time, thread, off, asking } = told as Record<string, unknown>;
     return typeof version === "string" &&
       typeof state === "string" &&
       typeof message === "string" &&
@@ -144,6 +189,7 @@ export function parseInterfaceUpdateStatus(text: string): InterfaceUpdateStatus 
           time,
           thread: typeof thread === "string" && thread !== "" ? thread : null,
           off: Array.isArray(off) ? off.filter((name) => typeof name === "string") : [],
+          asking: asking === true,
         }
       : null;
   } catch {
@@ -184,17 +230,25 @@ export function shortAppVersion(version: string): string {
 
 const WAIT = "Wait with the update until this says ready.";
 const KEPT = "Nothing is broken: keep the update waiting and go on working.";
+const ASKING = " It is waiting for an answer in its chat.";
+const NEXT =
+  "The repair chat shows how far it got. A person or a stronger agent can go on from there.";
 const without = (off: ReadonlyArray<string>) =>
   off.length > 0 ? ` This build leaves out, until it is fitted: ${off.join("; ")}.` : "";
+
+export interface InterfaceNoticeCopy {
+  readonly tone: "working" | "good" | "bad";
+  readonly head: string;
+  readonly body: string;
+  /** The updater's own account, for whoever wants all of it. */
+  readonly detail?: string;
+}
 
 /**
  * The words of a notice: what stands and what is being done about it. English, like the
  * updater's own, and kept out of T3's translation files, which change with every official update.
  */
-export function interfaceNoticeCopy(
-  notice: InterfaceNotice,
-  built: string,
-): { readonly tone: "working" | "good" | "bad"; readonly head: string; readonly body: string } {
+export function interfaceNoticeCopy(notice: InterfaceNotice, built: string): InterfaceNoticeCopy {
   const to = shortAppVersion(notice.version);
   const old = `the interface built for ${shortAppVersion(built)}, which may not work properly`;
   if (notice.behind) {
@@ -211,13 +265,14 @@ export function interfaceNoticeCopy(
         return {
           tone: "bad",
           head: `Your interface does not fit T3 ${to} yet`,
-          body: `${now} An official change collides with one of ours. A repair agent is fitting it; the interface changes by itself when it is done.`,
+          body: `${now} An official change collides with one of ours. A repair agent is fitting it; the interface changes by itself when it is done.${notice.asking ? ASKING : ""}`,
         };
       case "unfit":
         return {
           tone: "bad",
           head: `Your interface does not fit T3 ${to}`,
-          body: `${now} It could not be fitted automatically. ${notice.message} In the menu bar, View > Restore Bundled Frontend gives T3's own plain interface meanwhile.`,
+          body: `${now} It could not be fitted automatically. ${NEXT} In the menu bar, View > Restore Bundled Frontend gives T3's own plain interface meanwhile.`,
+          detail: notice.message,
         };
       case "unreachable":
         return {
@@ -244,13 +299,14 @@ export function interfaceNoticeCopy(
       return {
         tone: "bad",
         head: `Not ready: your interface does not fit T3 ${to} yet`,
-        body: `An official change collides with one of ours. A repair agent is fitting it now. ${WAIT}`,
+        body: `An official change collides with one of ours. A repair agent is fitting it now.${notice.asking ? ASKING : ""} ${WAIT}`,
       };
     case "unfit":
       return {
         tone: "bad",
         head: `Not ready: your interface does not fit T3 ${to}`,
-        body: `It could not be fitted automatically. ${KEPT} ${notice.message}`,
+        body: `It could not be fitted automatically. ${KEPT} ${NEXT}`,
+        detail: notice.message,
       };
     case "unreachable":
       return {
@@ -262,11 +318,41 @@ export function interfaceNoticeCopy(
 }
 
 /** Said after a new interface was put in place, until it is dismissed. */
-export function interfaceUpdatedCopy(updated: InterfaceUpdated) {
+export function interfaceUpdatedCopy(updated: InterfaceUpdated): InterfaceNoticeCopy {
   return {
-    tone: "good" as const,
+    tone: "good",
     head: `Interface updated to match T3 ${shortAppVersion(updated.version)}`,
     body: `It replaced the one built for ${shortAppVersion(updated.from)}, which is kept in case you want to go back.${without(updated.off)}`,
+  };
+}
+
+/** The features this interface's own build.json says it was built without. */
+export function parseBuiltWithout(text: string): ReadonlyArray<string> {
+  try {
+    const built: unknown = JSON.parse(text);
+    const off = typeof built === "object" && built !== null && "off" in built ? built.off : null;
+    return (Array.isArray(off) ? off : []).flatMap((entry: unknown) =>
+      typeof entry === "object" &&
+      entry !== null &&
+      "feature" in entry &&
+      typeof entry.feature === "string"
+        ? [entry.feature]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Said for as long as the interface in use was built without something of ours. */
+export function interfaceWithoutCopy(features: ReadonlyArray<string>): InterfaceNoticeCopy {
+  return {
+    tone: "bad",
+    head:
+      features.length === 1
+        ? "One feature is off in this interface"
+        : "Some features are off in this interface",
+    body: `Left out of this build because it does not fit this T3 yet: ${features.join("; ")}. It comes back with an update once it has been fitted.`,
   };
 }
 

@@ -11,9 +11,12 @@ import { interfaceStatus } from "./interfaceStatus";
 import {
   type InterfaceUpdateStatus,
   interfaceUpdatePlan,
+  parseBuiltWithout,
   parseInterfaceUpdateStatus,
   pendingAppUpdate,
+  repairAgents,
 } from "./interfaceUpdate.logic";
+import { readEnvironment, readEnvironmentProviders } from "./state/environments";
 
 /**
  * A T3 update leaves this interface, a folder outside T3, built for the version before. So its
@@ -59,6 +62,26 @@ async function pendingUpdate(): Promise<string | null> {
   }
 }
 
+/**
+ * What the updater needs to start a repair agent in a T3 chat when a build does not fit: T3's
+ * own command, the folder of chats without a project, and the agents this T3 has, best first.
+ * Each is left out when unknown, and the updater then uses where they usually are.
+ */
+async function repairSettings(host: LocalHost): Promise<Record<string, string>> {
+  const config = readEnvironment(host.environmentId)?.serverConfig;
+  const agents = repairAgents(readEnvironmentProviders(host.environmentId) ?? []);
+  // Only the desktop app has the command; a browser on this computer leaves it to the updater.
+  const launcher = await Promise.resolve()
+    .then(() => window.desktopBridge?.cliCommand.getState())
+    .then((state) => state?.launcherPath ?? null)
+    .catch(() => null);
+  return {
+    ...(launcher ? { T3_INTERFACE_T3: launcher } : {}),
+    ...(config?.scratchWorkspaceRoot ? { T3_INTERFACE_CHATS: config.scratchWorkspaceRoot } : {}),
+    ...(agents.length > 0 ? { T3_INTERFACE_AGENTS: JSON.stringify(agents) } : {}),
+  };
+}
+
 async function reading() {
   const { readAloudController } = await import("./speech/readAloud");
   const { status } = readAloudController.getSnapshot();
@@ -73,10 +96,11 @@ export function matchInterfaceToApp() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
 
-  const run = (host: LocalHost, mode: "prepare" | "apply", version: string) => {
+  const run = async (host: LocalHost, mode: "prepare" | "apply", version: string) => {
     const count = started?.version === version ? started.count + 1 : 1;
     started = { version, at: Date.now(), count };
-    return startProgram(host, TERMINAL, `${host.home}/${UPDATER}`, {
+    await startProgram(host, TERMINAL, `${host.home}/${UPDATER}`, {
+      ...(mode === "prepare" ? await repairSettings(host) : {}),
       T3_INTERFACE_MODE: mode,
       T3_INTERFACE_VERSION: version,
     });
@@ -156,6 +180,11 @@ export function matchInterfaceToApp() {
     timer = setTimeout(() => void tick(), wait);
   };
 
+  // What this build was made without does not change while it is in use.
+  void fetch("/build.json", { cache: "no-store" })
+    .then((response) => (response.ok ? response.text() : ""))
+    .then((text) => interfaceStatus.builtWithout(parseBuiltWithout(text)))
+    .catch(() => {});
   if (navigator.locks)
     void navigator.locks.request(LOCK, () => {
       runner = true;
