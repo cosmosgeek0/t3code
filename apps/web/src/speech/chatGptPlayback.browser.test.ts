@@ -90,18 +90,24 @@ it("plays a reply's pieces in order as one recording, through a pause and a chan
   expect(audio.getAttribute("src")).toBeNull();
 });
 
-it("lets a second reading take the player over", async () => {
+it("starts at a chosen word, and a second reading takes the player over", async () => {
   await clickedPage();
   const first = helper();
   const audio = silentAudio();
+  // A word in the middle of the second sentence: speech starts at it, not at the sentence.
+  const from = REPLY.indexOf("reply", REPLY.indexOf(sentence(2)));
   const stopped = new AbortController();
   const one = await chatGptPlayback(
     audio,
-    { text: REPLY, speed: 4 },
+    { text: REPLY, from, speed: 4 },
     stopped.signal,
     vi.fn(),
     first.speak,
   );
+  expect(first.asked[0]).toMatch(
+    /^reply is here to be read aloud in its turn\. Sentence number 3 /,
+  );
+  await vi.waitFor(() => expect(first.asked).toEqual(chatGptPieces(REPLY.slice(from))));
   await one.play();
 
   const second = helper();

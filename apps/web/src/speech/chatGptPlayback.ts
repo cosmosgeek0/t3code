@@ -55,14 +55,14 @@ function adtsFrames() {
 }
 
 /**
- * Reads `text` in ChatGPT's voice through `audio`. Each piece comes as AAC in ADTS frames, which
- * need no container, so all go into one media stream and play as one recording. No piece is
- * skipped: one that fails or arrives cut is taken out and asked for once more; if that fails too,
- * what came before plays out, `interrupted` is told why, and `play` asks for it again.
+ * Reads `text` from offset `from` in ChatGPT's voice through `audio`. Each piece comes as AAC in
+ * ADTS frames, which need no container, so all go into one media stream and play as one recording.
+ * No piece is skipped: one that fails or arrives cut is taken out and asked for once more; if that
+ * fails too, what came before plays out, `interrupted` is told why, and `play` asks for it again.
  */
 export async function chatGptPlayback(
   audio: HTMLAudioElement,
-  reading: { readonly text: string; readonly speed: number },
+  reading: { readonly text: string; readonly from?: number | undefined; readonly speed: number },
   signal: AbortSignal,
   interrupted: (reason: string) => void,
   speak: typeof emberSpeak = emberSpeak,
@@ -135,7 +135,7 @@ export async function chatGptPlayback(
         stopped.signal.addEventListener("abort", settle);
       });
 
-    const pieces = chatGptPieces(reading.text);
+    const pieces = chatGptPieces(reading.text.slice(reading.from ?? 0));
     const id = randomUUID();
     const first = Promise.withResolvers<void>();
     // The first piece not yet whole in the stream.

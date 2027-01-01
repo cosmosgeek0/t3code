@@ -154,7 +154,8 @@ const player = createReadAloudController(
     if (settings.provider === "local" && settings.model === CHATGPT_READING)
       return chatGptPlayback(
         (speechAudio ??= new Audio()),
-        { text, speed: settings.speed },
+        // The player hands over the sentence around a chosen word; ChatGPT starts at the word.
+        { text, from, speed: settings.speed },
         signal,
         pauseChatGptReading,
       );
