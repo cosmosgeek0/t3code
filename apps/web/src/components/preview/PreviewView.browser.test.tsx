@@ -228,6 +228,7 @@ import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
 import { ChromeBookmarks, chromeBookmarks } from "./ChromeBookmarks";
+import { BrowserMachines } from "./BrowserMachines";
 import { BrowserImportTarget } from "./ChromeLoginImport";
 import { BrowserBookmarks } from "./BrowserToolbar";
 import { ToastProvider } from "~/components/ui/toast";
@@ -409,6 +410,44 @@ it("keeps overflow bookmarks accessible and opens only the chosen URL", async ()
   expect(onOpen).not.toHaveBeenCalled();
   await page.getByRole("menuitem", { name: "Documentation" }).click();
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://docs.test/start");
+});
+
+it("saves machine shortcuts across tabs and edits or removes them without navigating", async () => {
+  const key = "t3code:browser-machines:v1";
+  const onOpen = vi.fn();
+  const viewMachines = () => <BrowserMachines onOpen={onOpen} disabled={false} />;
+  localStorage.removeItem(key);
+  try {
+    await using screen = await render(viewMachines());
+    const click = (name: string) => screen.getByRole("button", { name, exact: true }).click();
+    await click("Add machine");
+    await screen.getByLabelText("Name").fill("Office");
+    const address = screen.getByLabelText("Address");
+    await address.fill("javascript:alert(1)");
+    await click("Save");
+    await expect.element(screen.getByRole("alert")).toBeVisible();
+    await address.fill("https://user:secret@example.test");
+    await click("Save");
+    await expect.element(screen.getByRole("alert")).toBeVisible();
+    await address.fill("office.test:8443");
+    await click("Save");
+    await screen.rerender(null);
+    await screen.rerender(viewMachines());
+    expect(onOpen).not.toHaveBeenCalled();
+    await click("Office");
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("https://office.test:8443/");
+    await click("Edit Office");
+    await screen.getByLabelText("Name").fill("Work");
+    await click("Save");
+    await click("Edit Work");
+    await click("Remove");
+    await screen.rerender(null);
+    await screen.rerender(viewMachines());
+    expect(screen.getByRole("button", { name: "Work" }).elements()).toHaveLength(0);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  } finally {
+    localStorage.removeItem(key);
+  }
 });
 
 function TabWithToolbar() {

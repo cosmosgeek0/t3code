@@ -87,6 +87,7 @@ import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { useChromeBookmarks } from "./ChromeBookmarks";
 import { BrowserBookmarks, BookmarkSearch, BrowserProfile, StartMenu } from "./BrowserToolbar";
+import { BrowserMachines } from "./BrowserMachines";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { ChromeLoginImport } from "./ChromeLoginImport";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
@@ -1267,6 +1268,12 @@ export function PreviewView({
             </div>
           )
         ) : null}
+        {showEmptyState && desktopToolbar && visible && (
+          <BrowserMachines
+            disabled={serverInputDisabled}
+            onOpen={(next) => void handleOpenServerUrl(next)}
+          />
+        )}
         {showEmptyState ? (
           <PreviewEmptyState
             threadRef={threadRef}
