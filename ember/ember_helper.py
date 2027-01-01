@@ -1,0 +1,433 @@
+#!/usr/bin/python3
+"""Ember: reads text aloud through ChatGPT for the custom T3 Code interface.
+
+T3's own engine has no ChatGPT voice, so the interface has T3 run this file as the program of a
+hidden terminal and talks to it over HTTP on this computer only. It lists the Codex accounts T3
+knows and turns text into speech with the ChatGPT sign-in of one of them.
+
+T3 runs the file itself, so it must stay executable and keep the first line. It reads nothing
+from the terminal and does not need what it prints to arrive.
+
+Codex keeps that sign-in in auth.json and renews it itself. This file only ever reads auth.json:
+spending the refresh token or writing the file back could sign Codex out. A sign-in is sent to
+ChatGPT's read-aloud address and nowhere else, and never printed.
+
+Python 3.9 standard library only. Settings come from the environment:
+  T3_EMBER_PORT    port to listen on, on 127.0.0.1
+  T3_EMBER_KEY     secret every request must carry as a bearer token
+  T3_EMBER_ORIGIN  the interface's own web origin; a request naming any other is refused
+"""
+import hmac
+import json
+import os
+import re
+import signal
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SPEECH_URL = "https://chatgpt.com/backend-api/read-aloud/synthesize"
+CODEX = "codex"
+MAX_TEXT = 4000
+MAX_BODY = 512 * 1024
+STALL_SECONDS = 30
+IDLE_SECONDS = 20 * 60
+READINGS_KEPT = 16
+NO_SPACE = re.compile(r"\S+")
+
+MESSAGES = {
+    "signed-out": "Sign in to Codex with ChatGPT on this Mac. ChatGPT read aloud speaks with that sign-in.",
+    "rate-limit": "ChatGPT reached a usage limit. Try again later.",
+    "unavailable": "ChatGPT could not generate speech. Try again later.",
+    "refused": "This request did not come from the T3 Code interface.",
+    "invalid": "The request could not be read.",
+}
+
+
+class SpeechError(Exception):
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def expand_home(value, home):
+    if value == "~":
+        return home
+    if value.startswith("~/") or value.startswith("~\\"):
+        return os.path.join(home, value[2:])
+    return value
+
+
+def text_setting(config, key):
+    value = config.get(key, "")
+    if not isinstance(value, str):
+        raise ValueError(key)
+    return value.strip()
+
+
+def auth_path(instance_id, instance, environment, home):
+    """Where this instance's Codex keeps auth.json, as T3's Codex driver resolves it."""
+    config = instance.get("config") or {}
+    if not isinstance(config, dict):
+        raise ValueError("config")
+    if config.get("setupMode") not in (None, "managed", "existing"):
+        raise ValueError("setupMode")
+    home_path = text_setting(config, "homePath")
+    account_folder = text_setting(config, "shadowHomePath")
+    managed = config.get("setupMode") == "managed"
+    # A ChatGPT connection set up in T3 keeps its sign-in in T3 and ignores CODEX_HOME. Only the
+    # default instance, or one given an account folder, runs in a home Codex may be signed in to.
+    if managed and instance_id != CODEX and not account_folder:
+        return None
+    codex_home = environment.get("CODEX_HOME")
+    for variable in instance.get("environment") or []:
+        if isinstance(variable, dict) and variable.get("name") == "CODEX_HOME":
+            # One saved as a secret cannot be read here, so its instance lends no sign-in.
+            if variable.get("sensitive") or not isinstance(variable.get("value"), str):
+                return None
+            codex_home = variable["value"]
+            break
+    # An empty config folder falls back to the instance's CODEX_HOME.
+    if not managed and not home_path and codex_home and codex_home.strip():
+        home_path = codex_home.strip()
+    folder = expand_home(account_folder, home) if account_folder else (
+        expand_home(home_path, home) if home_path else os.path.join(home, ".codex")
+    )
+    return os.path.join(os.path.abspath(folder), "auth.json")
+
+
+def enabled(instance):
+    config = instance.get("config")
+    config_enabled = config.get("enabled") if isinstance(config, dict) else None
+    return instance.get("enabled") is not False and config_enabled is not False
+
+
+def list_accounts(instances, environment, home):
+    """The Codex instances that can lend a sign-in, in the order they are configured."""
+    ordered = dict(instances) if isinstance(instances, dict) else {}
+    # Every T3 has a default Codex instance, saved or not; unsaved, it comes last.
+    ordered.setdefault(CODEX, {"driver": CODEX})
+    accounts = []
+    for instance_id, instance in ordered.items():
+        # An instance that is turned off, or whose sign-in T3 was told not to read, is left alone.
+        if (
+            not isinstance(instance, dict)
+            or instance.get("driver") != CODEX
+            or not enabled(instance)
+            or instance.get("usageAccess") == "denied"
+        ):
+            continue
+        try:
+            path = auth_path(instance_id, instance, environment, home)
+        except ValueError:
+            continue
+        name = instance.get("displayName")
+        if not isinstance(name, str) or not name.strip():
+            name = "Codex" if instance_id == CODEX else instance_id
+        accounts.append({"id": instance_id, "name": name, "path": path})
+    return accounts
+
+
+def read_login(path):
+    """The ChatGPT sign-in at `path`, or None when it is missing, unreadable, or an API key."""
+    if path is None:
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            login = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(login, dict) or login.get("auth_mode") == "apikey":
+        return None
+    if not isinstance(login.get("auth_mode"), (str, type(None))):
+        return None
+    tokens = login.get("tokens")
+    if not isinstance(tokens, dict):
+        return None
+    token = tokens.get("access_token")
+    account = tokens.get("account_id")
+    if not isinstance(token, str) or not NO_SPACE.fullmatch(token):
+        return None
+    if account is not None and (not isinstance(account, str) or not NO_SPACE.fullmatch(account)):
+        return None
+    return token, account
+
+
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the sign-in to another address, so none is followed."""
+
+    def redirect_request(self, *_):
+        return None
+
+
+def ask_chatgpt(text, login):
+    """ChatGPT's answer to one request: its status and, when it speaks, the open response."""
+    token, account = login
+    headers = {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "Accept": "audio/aac, */*",
+        "User-Agent": "t3code-ember/1",
+    }
+    if account:
+        headers["ChatGPT-Account-Id"] = account
+    request = urllib.request.Request(
+        SPEECH_URL, data=json.dumps({"text": text}).encode("utf-8"), headers=headers, method="POST"
+    )
+    try:
+        response = urllib.request.build_opener(NoRedirects).open(request, timeout=STALL_SECONDS)
+    except urllib.error.HTTPError as refusal:
+        refusal.close()
+        return refusal.code, None
+    except (OSError, ValueError):
+        # The failure can hold the request and its sign-in, so only its kind is passed on.
+        raise SpeechError("unavailable") from None
+    return response.status, response
+
+
+def speak(text, preferred, instances, refused, environment, home):
+    """Speaks with the chosen account, else with each other one in order; names the one used.
+
+    A sign-in ChatGPT refuses is read once more, as Codex may have renewed it meanwhile. `refused`
+    holds the accounts already passed over, so the later pieces of one reading skip them.
+    """
+    listed = list_accounts(instances, environment, home)
+    ordered = [a for a in listed if a["id"] == preferred] + [a for a in listed if a["id"] != preferred]
+    for account in ordered:
+        if account["id"] in refused:
+            continue
+        for _ in range(2):
+            login = read_login(account["path"])
+            if login is None:
+                break
+            status, response = ask_chatgpt(text, login)
+            if status != 401:
+                if response is None:
+                    raise SpeechError("rate-limit" if status == 429 else "unavailable")
+                return response, account["name"]
+        refused.add(account["id"])
+    raise SpeechError("signed-out")
+
+
+class Ember:
+    """What one running helper knows: who may call it, and what each reading has refused."""
+
+    def __init__(self, key, origin, environment=None, home=None):
+        self.key = key
+        self.origin = origin
+        self.environment = os.environ if environment is None else environment
+        self.home = os.path.expanduser("~") if home is None else home
+        self.readings = {}
+        self.lock = threading.Lock()
+        self.last_used = time.monotonic()
+        self.active = 0
+
+    def refused_in(self, reading):
+        with self.lock:
+            refused = self.readings.pop(reading, None) if reading else None
+            if refused is None:
+                refused = set()
+            if reading:
+                self.readings[reading] = refused
+                while len(self.readings) > READINGS_KEPT:
+                    self.readings.pop(next(iter(self.readings)))
+            return refused
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Ember"
+    sys_version = ""
+
+    def log_message(self, *_):
+        pass
+
+    @property
+    def ember(self):
+        return self.server.ember
+
+    def elsewhere(self):
+        """Whether a web page other than the interface is asking, or a name that is not this Mac's.
+
+        T3's desktop app removes `Origin` from what its interface sends, so a request without one
+        is judged by the secret alone. Every other web page's requests carry their own origin.
+        """
+        origin = self.headers.get("Origin")
+        here = "127.0.0.1:%d" % self.server.server_port
+        return (origin is not None and origin != self.ember.origin) or self.headers.get("Host") != here
+
+    def allowed(self):
+        """Only the interface, which holds the secret, is answered."""
+        if self.elsewhere():
+            return False
+        sent = self.headers.get("Authorization", "")
+        return hmac.compare_digest(sent.encode("utf-8"), ("Bearer " + self.ember.key).encode("utf-8"))
+
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", self.ember.origin)
+        self.send_header("Vary", "Origin")
+        self.send_header("Cache-Control", "no-store")
+
+    def reply(self, status, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.cors()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def fail(self, status, reason):
+        self.reply(status, {"error": reason, "message": MESSAGES[reason]})
+
+    def do_OPTIONS(self):
+        # The browser asks first whether this page may send the secret; only the interface may.
+        if self.elsewhere():
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(204)
+        self.cors()
+        self.send_header("Access-Control-Allow-Methods", "GET, POST")
+        self.send_header("Access-Control-Allow-Headers", "authorization, content-type")
+        self.send_header("Access-Control-Max-Age", "600")
+        if self.headers.get("Access-Control-Request-Private-Network") == "true":
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.fail(403, "refused")
+        if self.path != "/ready":
+            return self.fail(404, "invalid")
+        self.ember.last_used = time.monotonic()
+        self.reply(200, {"ember": 1})
+
+    def do_POST(self):
+        if not self.allowed():
+            return self.fail(403, "refused")
+        ember = self.ember
+        ember.last_used = time.monotonic()
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+            if not 0 < length <= MAX_BODY:
+                raise ValueError("length")
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(body, dict):
+                raise ValueError("body")
+        except ValueError:
+            return self.fail(400, "invalid")
+        instances = body.get("instances")
+        if self.path == "/accounts":
+            accounts = [
+                {"id": a["id"], "name": a["name"], "signedIn": read_login(a["path"]) is not None}
+                for a in list_accounts(instances, ember.environment, ember.home)
+            ]
+            return self.reply(200, {"accounts": accounts})
+        text = body.get("text")
+        # Text with nothing to say is turned away here, not sent on.
+        if self.path != "/speak" or not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+            return self.fail(400, "invalid")
+        account = body.get("account") if isinstance(body.get("account"), str) else None
+        reading = body.get("reading") if isinstance(body.get("reading"), str) else None
+        with ember.lock:
+            ember.active += 1
+        try:
+            self.speak(text, account, instances, ember.refused_in(reading))
+        finally:
+            with ember.lock:
+                ember.active -= 1
+            ember.last_used = time.monotonic()
+
+    def speak(self, text, account, instances, refused):
+        ember = self.ember
+        try:
+            response, name = speak(text, account, instances, refused, ember.environment, ember.home)
+        except SpeechError as error:
+            return self.fail(409 if error.reason == "signed-out" else 502, error.reason)
+        with response:
+            try:
+                first = response.read1(65536)
+            except OSError:
+                first = b""
+            if not first:
+                return self.fail(502, "unavailable")
+            self.send_response(200)
+            self.cors()
+            self.send_header("Access-Control-Expose-Headers", "X-Ember-Account")
+            self.send_header("X-Ember-Account", urllib.parse.quote(name, safe=""))
+            self.send_header("Content-Type", response.headers.get("Content-Type") or "audio/aac")
+            self.end_headers()
+            # The audio is passed on as it arrives; a cut connection ends the reading there.
+            try:
+                chunk = first
+                while chunk:
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    chunk = response.read1(65536)
+            except OSError:
+                pass
+        self.close_connection = True
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, *_):
+        """Nothing about a failed request is printed, so nothing private can be."""
+
+
+def create_server(port, key, origin, environment=None, home=None):
+    server = Server(("127.0.0.1", port), Handler)
+    server.ember = Ember(key, origin, environment, home)
+    return server
+
+
+def say(line):
+    """Prints a line for whoever looks at the terminal, which may already be gone."""
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def watch(server, parent):
+    """Ends the helper when the T3 terminal that started it is gone, or nothing has used it."""
+    while True:
+        time.sleep(1)
+        ember = server.ember
+        idle = ember.active == 0 and time.monotonic() - ember.last_used > IDLE_SECONDS
+        if os.getppid() != parent or idle:
+            os._exit(0)
+
+
+def main():
+    try:
+        port = int(os.environ["T3_EMBER_PORT"])
+        key = os.environ["T3_EMBER_KEY"]
+        origin = os.environ["T3_EMBER_ORIGIN"]
+        if len(key) < 16 or not origin:
+            raise ValueError("settings")
+    except (KeyError, ValueError):
+        say("Ember is started by the T3 Code interface, not by hand.")
+        return 2
+    for name in ("SIGHUP", "SIGTERM", "SIGINT"):
+        signal.signal(getattr(signal, name), lambda *_: os._exit(0))
+    try:
+        server = create_server(port, key, origin)
+    except OSError:
+        say("Ember could not listen on its port.")
+        return 3
+    threading.Thread(target=watch, args=(server, os.getppid()), daemon=True).start()
+    say("Ember is ready.")
+    server.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
