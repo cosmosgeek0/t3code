@@ -8,7 +8,10 @@ import {
   isAppleWebKit,
   type SpeechPlayback,
 } from "@t3tools/client-runtime/read-aloud";
+import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { readPreparedConnection } from "../state/session";
+import { chatGptPlayback } from "./chatGptPlayback";
+import { readChatGptVoiceChoice } from "./chatGptVoice";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
@@ -122,8 +125,21 @@ function primeAudio() {
   void audio.play().catch(() => {});
 }
 
-export const readAloudController = createReadAloudController(
+/**
+ * ChatGPT is chosen on top of a saved system voice, but the shared player reads a system voice in
+ * pieces, each made only when the one before has ended. That would leave a pause between them, so
+ * a ChatGPT reading goes to the player as speech made elsewhere, which it hands over whole.
+ */
+const CHATGPT_READING = "chatgpt-read-aloud";
+const forPlayer = (settings: ReadAloudSettings): ReadAloudSettings =>
+  settings.provider === "system" && readChatGptVoiceChoice()
+    ? { ...settings, provider: "local", environmentId: null, model: CHATGPT_READING }
+    : settings;
+
+const player = createReadAloudController(
   async (text, settings, signal, from) => {
+    if (settings.provider === "local" && settings.model === CHATGPT_READING)
+      return chatGptPlayback((speechAudio ??= new Audio()), text, settings.speed, signal);
     if (settings.provider === "system")
       return systemPlayback(text, settings.voice, settings.speed, settings.language, signal);
     const speech = await environmentReadAloud.start(text, settings, signal, from);
@@ -201,6 +217,13 @@ export const readAloudController = createReadAloudController(
   prepareReadAloudMath,
   { primeAudio },
 );
+
+export const readAloudController: typeof player = {
+  ...player,
+  start: (id, markdown, settings, ...rest) =>
+    player.start(id, markdown, forPlayer(settings), ...rest),
+  toggle: (id, markdown, settings, host) => player.toggle(id, markdown, forPlayer(settings), host),
+};
 
 function seekable(audio: HTMLAudioElement, seconds: number) {
   for (let index = 0; index < audio.seekable.length; index++)
