@@ -7,8 +7,8 @@ this file inside (.github/workflows/custom-build-interface.yml). This file finds
 one version, checks it, and swaps it with the interface folder in one move. The folder it
 replaces is kept, so going back is one move too.
 
-The interface runs it through T3's terminal when it sees that T3 is another version than it was
-built for. By hand:
+The interface runs it through T3's terminal: ahead of time, as soon as T3 says an update to
+another version is waiting, and again when it finds itself in a T3 it was not built for. By hand:
 
   interface_update.py            fetch the build for the installed T3 and put it in place
   interface_update.py prepare    fetch and check it, and leave it staged beside the folder
@@ -18,7 +18,16 @@ built for. By hand:
 
 The interface folder is ~/.agents/t3-interface. Beside it lie .staged (a checked build waiting),
 .previous (the folder replaced last) and .updating (held while this runs). What it is doing is
-written to interface-update.json in the folder, where the interface reads it.
+written to interface-update.json in the folder, where the interface reads it and shows it. While
+it waits for GitHub it writes the time again and again, so a run that died is told from one that
+is still at work. The states it writes:
+
+  working   looking for the build, or waiting for GitHub to make it
+  ready     a checked build for that version is staged
+  current   the folder already holds that version
+  applied   the staged build was put in place
+  unfit     GitHub could not build the interface for that version: a change does not fit
+  failed    anything else went wrong (no network, no sign-in); trying again later may work
 
 The build is fetched with the GitHub sign-in T3 keeps on this Mac. It is read when needed, sent
 to api.github.com and nowhere else, and never printed or stored. Python 3.9 standard library.
@@ -60,6 +69,17 @@ class Failure(Exception):
     """Why the interface was left as it is, in words for the person reading."""
 
 
+class Unfit(Failure):
+    """GitHub tried to build the interface for a version and could not."""
+
+    def __init__(self, version, url):
+        super().__init__(
+            f"GitHub could not build the interface for T3 Code {version}: "
+            f"an official change does not fit one of ours. {url}".strip()
+        )
+        self.url = url
+
+
 class Settings:
     def __init__(self, environment):
         get = environment.get
@@ -70,6 +90,7 @@ class Settings:
         self.token_file = os.path.expanduser(get("T3_INTERFACE_TOKEN_FILE") or TOKEN_FILE)
         self.wait = float(get("T3_INTERFACE_WAIT") or 15 * 60)
         self.poll = float(get("T3_INTERFACE_POLL") or 15)
+        self.told = None
         self.staged = self.folder + ".staged"
         self.previous = self.folder + ".previous"
         self.lock = self.folder + ".updating"
@@ -104,10 +125,33 @@ def installed_version():
     raise Failure("T3 Code was not found in Applications, so there is no version to match.")
 
 
-def report(settings, version, state, message):
+def built_without(folder):
+    """The features the interface in `folder` was built without, as its build names them."""
+    try:
+        with open(os.path.join(folder, "build.json"), encoding="utf-8") as handle:
+            off = json.load(handle).get("off")
+    except (OSError, ValueError, AttributeError):
+        return []
+    names = [entry.get("feature") for entry in off if isinstance(entry, dict)] if isinstance(off, list) else []
+    return [name[:200] for name in names if isinstance(name, str) and name]
+
+
+def without(features):
+    return f" It was built without: {'; '.join(features)}." if features else ""
+
+
+def report(settings, version, state, message, **more):
     """Says where things stand, here and in the file the interface reads."""
     say(message)
-    status = {"version": version, "state": state, "message": message, "time": int(time.time())}
+    settings.told = {"version": version, "state": state, "message": message, **more}
+    write_status(settings)
+
+
+def write_status(settings):
+    """Writes what was last said with the time of now: proof that this run is alive."""
+    if not settings.told:
+        return
+    status = {**settings.told, "time": int(time.time())}
     try:
         temporary = os.path.join(settings.folder, STATUS + ".new")
         with open(temporary, "w", encoding="utf-8") as handle:
@@ -193,40 +237,54 @@ def find_build(settings, version):
     return None
 
 
-def build_on_github(settings, version):
-    """Asks GitHub to build `version` and waits for the build, a bounded time."""
-    started = time.time()
+def runs_for(settings, version):
+    """This version's builds of the branch as it is now, newest first."""
     workflow = urllib.parse.quote(os.path.basename(WORKFLOW))
-    status, _, _ = github(
-        settings,
-        f"/repos/{settings.repo}/actions/workflows/{workflow}/dispatches",
-        {"ref": settings.branch, "inputs": {"version": version}},
-    )
-    if status != 204:
-        raise Failure(
-            f"There is no build for T3 Code {version} yet, and GitHub would not start one (answer {status})."
+    branch = urllib.parse.quote(settings.branch, safe="")
+    head = (asked(settings, f"/repos/{settings.repo}/git/ref/heads/{settings.branch}").get("object") or {}).get("sha")
+    runs = asked(settings, f"/repos/{settings.repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=30")
+    # The build names its run after the version it is for.
+    return [
+        run
+        for run in runs.get("workflow_runs", [])
+        if isinstance(run, dict) and head and run.get("head_sha") == head and version in str(run.get("display_title"))
+    ]
+
+
+def build_on_github(settings, version):
+    """Has GitHub build `version` and waits for the build, a bounded time."""
+    runs = runs_for(settings, version)
+    # A commit that could not be built is not built again: only a new commit can change that.
+    for run in runs:
+        if run.get("status") == "completed" and run.get("conclusion") != "success":
+            raise Unfit(version, str(run.get("html_url") or ""))
+    if not runs:
+        workflow = urllib.parse.quote(os.path.basename(WORKFLOW))
+        status, _, _ = github(
+            settings,
+            f"/repos/{settings.repo}/actions/workflows/{workflow}/dispatches",
+            {"ref": settings.branch, "inputs": {"version": version}},
         )
-    say(f"No build for T3 Code {version} yet. GitHub is making one; this takes some minutes.")
-    deadline = started + settings.wait
+        if status != 204:
+            raise Failure(
+                f"There is no build for T3 Code {version} yet, and GitHub would not start one (answer {status})."
+            )
+    report(
+        settings,
+        version,
+        "working",
+        f"GitHub is building the interface for T3 Code {version}. This takes some minutes.",
+    )
+    deadline = time.time() + settings.wait
     while time.time() < deadline:
         time.sleep(settings.poll)
+        write_status(settings)
         artifact = find_build(settings, version)
         if artifact:
             return artifact
-        runs = asked(
-            settings,
-            f"/repos/{settings.repo}/actions/workflows/{workflow}/runs?event=workflow_dispatch&per_page=10",
-        )
-        for run in runs.get("workflow_runs", []):
-            # The build names its run after the version it is for.
-            mine = version in str(run.get("display_title")) and str(run.get("created_at")) >= time.strftime(
-                "%Y-%m-%dT%H:%M:%SZ", time.gmtime(started - 60)
-            )
-            if mine and run.get("status") == "completed" and run.get("conclusion") != "success":
-                raise Failure(
-                    f"GitHub could not build the interface for T3 Code {version}. "
-                    f"An official change may collide with one of ours. {run.get('html_url', '')}".strip()
-                )
+        for run in runs_for(settings, version):
+            if run.get("status") == "completed" and run.get("conclusion") != "success":
+                raise Unfit(version, str(run.get("html_url") or ""))
     raise Failure(f"GitHub did not finish a build for T3 Code {version} in time.")
 
 
@@ -310,7 +368,7 @@ def prepare(settings, version):
         report(settings, version, "current", f"The interface already matches T3 Code {version}.")
         return False
     if built_for(settings.staged) == version and os.path.isfile(os.path.join(settings.staged, "index.html")):
-        report(settings, version, "ready", f"The interface for T3 Code {version} is ready to put in place.")
+        ready(settings, version)
         return True
     report(settings, version, "working", f"Looking for the interface built for T3 Code {version}.")
     artifact = find_build(settings, version) or build_on_github(settings, version)
@@ -324,8 +382,19 @@ def prepare(settings, version):
         os.rename(os.path.join(fetching, "unpacked"), settings.staged)
     finally:
         shutil.rmtree(fetching, ignore_errors=True)
-    report(settings, version, "ready", f"The interface for T3 Code {version} is ready to put in place.")
+    ready(settings, version)
     return True
+
+
+def ready(settings, version):
+    off = built_without(settings.staged)
+    report(
+        settings,
+        version,
+        "ready",
+        f"The interface for T3 Code {version} is ready to put in place.{without(off)}",
+        off=off,
+    )
 
 
 def apply(settings, wanted=None):
@@ -342,7 +411,14 @@ def apply(settings, wanted=None):
         os.rename(settings.previous, old)
     os.rename(settings.staged, settings.previous)
     shutil.rmtree(old, ignore_errors=True)
-    report(settings, version, "applied", f"The interface for T3 Code {version} is in place. The one before is kept.")
+    off = built_without(settings.folder)
+    report(
+        settings,
+        version,
+        "applied",
+        f"The interface for T3 Code {version} is in place. The one before is kept.{without(off)}",
+        off=off,
+    )
 
 
 def rollback(settings):
@@ -357,6 +433,13 @@ def status(settings):
     for label, folder in (("In place", settings.folder), ("Staged", settings.staged), ("Kept from before", settings.previous)):
         here = os.path.isfile(os.path.join(folder, "index.html"))
         say(f"{label}: {built_for(folder) or 'no version named' if here else 'nothing'}")
+    try:
+        with open(os.path.join(settings.folder, STATUS), encoding="utf-8") as handle:
+            told = json.load(handle)
+        ago = max(0, int(time.time() - told["time"]))
+        say(f"Last said, {ago} seconds ago, about {told['version']}: {told['state']}. {told['message']}")
+    except (OSError, ValueError, KeyError, TypeError):
+        say("Nothing said yet.")
 
 
 def alone(settings):
@@ -400,6 +483,9 @@ def main(arguments, environment):
         else:
             rollback(settings)
         return 0
+    except Unfit as unfit:
+        report(settings, version, "unfit", f"The interface was left as it is. {unfit}", url=unfit.url)
+        return 1
     except Failure as failure:
         report(settings, version or built_for(settings.staged), "failed", f"The interface was left as it is. {failure}")
         return 1

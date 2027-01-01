@@ -25,13 +25,13 @@ NEW = "0.1.19-nightly.20270101.7111"
 WORKFLOW = ".github/workflows/custom-build-interface.yml"
 
 
-def build(version, alter=None):
+def build(version, alter=None, built=None):
     """A build as the workflow uploads it: the packed interface, its checksum, and what it is."""
     files = {
         "index.html": (b"<!doctype html><title>" + version.encode() + b"</title>", 0o644),
         "assets/app.js": (b"console.log('interface')", 0o644),
         "ember/ember_helper.py": (b"#!/usr/bin/python3 -I\n", 0o755),
-        "build.json": (json.dumps({"version": version}).encode(), 0o644),
+        "build.json": (json.dumps(built or {"version": version}).encode(), 0o644),
     }
     packed = io.BytesIO()
     with tarfile.open(fileobj=packed, mode="w:gz") as tar:
@@ -75,6 +75,8 @@ class FakeGitHub(BaseHTTPRequestHandler):
         if not signed_in:
             return self.answer(401, {"message": "Bad credentials"})
         base = f"/repos/{REPO}/actions"
+        if url.path == f"/repos/{REPO}/git/ref/heads/custom":
+            return self.answer(200, {"object": {"sha": hub.head}})
         if url.path == f"{base}/artifacts":
             name = urllib.parse.parse_qs(url.query)["name"][0]
             return self.answer(200, {"artifacts": [a for a in hub.artifacts if a["name"] == name]})
@@ -99,7 +101,7 @@ class FakeGitHub(BaseHTTPRequestHandler):
 class Hub:
     def __init__(self):
         self.artifacts, self.runs, self.stored, self.seen, self.dispatched = [], {}, {}, [], []
-        self.dispatch_answer, self.when_dispatched = 204, None
+        self.dispatch_answer, self.when_dispatched, self.head = 204, None, "commit-1"
         self.api = ThreadingHTTPServer(("127.0.0.1", 0), FakeGitHub)
         self.store = ThreadingHTTPServer(("127.0.0.1", 0), FakeGitHub)
         self.api.hub = self.store.hub = self
@@ -116,6 +118,7 @@ class Hub:
             "status": "completed",
             "conclusion": "success",
             "head_branch": "custom",
+            "head_sha": self.head,
             "repository": {"full_name": REPO},
             "head_repository": {"full_name": REPO},
             "display_title": f"Interface for {version}",
@@ -123,6 +126,8 @@ class Hub:
             "html_url": f"https://github.test/runs/{number}",
             **{key: value for key, value in run.items() if key not in ("expired", "fork", "digest")},
         }
+        if self.runs[number]["conclusion"] != "success":
+            return
         self.artifacts.append(
             {
                 "id": number,
@@ -179,10 +184,14 @@ class UpdateTest(unittest.TestCase):
     def version(self, suffix=""):
         return interface_update.built_for(self.folder + suffix)
 
-    def state(self):
+    def told(self):
         with open(os.path.join(self.folder, "interface-update.json"), encoding="utf-8") as handle:
             told = json.load(handle)
         self.assertNotIn(TOKEN, json.dumps(told))
+        return told
+
+    def state(self):
+        told = self.told()
         return told["state"], told["version"]
 
     def untouched(self):
@@ -237,7 +246,36 @@ class UpdateTest(unittest.TestCase):
         code, printed = self.run_updater()
         self.assertEqual((code, self.version(), self.version(".previous")), (0, NEW, OLD))
         self.assertEqual(self.hub.dispatched, [{"ref": "custom", "inputs": {"version": NEW}}])
-        self.assertIn("GitHub is making one", printed)
+        self.assertIn("GitHub is building the interface", printed)
+
+    def test_waits_for_a_build_that_is_already_being_made_and_shows_it_is_alive(self):
+        # As when the interface is reloaded while GitHub builds: no second build is asked for.
+        self.hub.add(NEW, number=7, event="workflow_dispatch", status="in_progress", conclusion=None)
+        seen = []
+
+        def finish():
+            time.sleep(0.6)
+            seen.append(self.told())
+            time.sleep(1.6)
+            seen.append(self.told())
+            self.hub.add(NEW, number=7, event="workflow_dispatch")
+
+        threading.Thread(target=finish, daemon=True).start()
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, self.version(".staged"), self.hub.dispatched), (0, NEW, []))
+        # While it waits the interface reads "working" with a time that keeps moving.
+        self.assertEqual([told["state"] for told in seen], ["working", "working"])
+        self.assertGreater(seen[1]["time"], seen[0]["time"])
+        self.assertEqual(self.state(), ("ready", NEW))
+
+    def test_says_which_features_a_build_was_made_without(self):
+        files = {"version": NEW, "off": [{"file": "apps/web/src/appInit.tsx", "feature": "Interface updates"}]}
+        self.hub.add(NEW, build(NEW, built=files))
+        code, printed = self.run_updater(T3_INTERFACE_MODE="prepare")
+        self.assertEqual((code, self.told()["off"]), (0, ["Interface updates"]))
+        self.assertIn("It was built without: Interface updates.", printed)
+        self.assertEqual(self.run_updater("apply")[0], 0)
+        self.assertEqual((self.state(), self.told()["off"]), (("applied", NEW), ["Interface updates"]))
 
     def test_leaves_the_interface_as_it_is_when_no_build_can_be_had(self):
         # GitHub never finishes one.
@@ -248,21 +286,8 @@ class UpdateTest(unittest.TestCase):
         self.assertGreater(time.monotonic() - started, 1.4)
         self.assertTrue(self.untouched())
         self.assertEqual(self.state(), ("failed", NEW))
-        # The build fails, as when an official change collides with one of ours: known at once.
-        self.hub.when_dispatched = lambda: self.hub.runs.update(
-            {9: {**self.hub.runs.get(9, {}), "id": 9, "status": "completed", "conclusion": "failure",
-                 "display_title": f"Interface for {NEW}", "html_url": "https://github.test/runs/9",
-                 "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}}
-        )
-        started = time.monotonic()
-        code, printed = self.run_updater(T3_INTERFACE_WAIT="30")
-        self.assertEqual(code, 1)
-        self.assertIn(f"GitHub could not build the interface for T3 Code {NEW}.", printed)
-        self.assertIn("https://github.test/runs/9", printed)
-        self.assertLess(time.monotonic() - started, 10)
-        self.assertTrue(self.untouched())
         # GitHub will not start one, and T3 has no sign-in.
-        self.hub.dispatch_answer = 403
+        self.hub.head, self.hub.dispatch_answer = "commit-2", 403
         code, printed = self.run_updater()
         self.assertIn("GitHub would not start one (answer 403)", printed)
         code, printed = self.run_updater(T3_INTERFACE_TOKEN_FILE=os.path.join(self.home, "none"))
@@ -270,8 +295,33 @@ class UpdateTest(unittest.TestCase):
         # The sign-in is not sent to an address someone set in the environment.
         code, printed = self.run_updater(T3_INTERFACE_API="https://builds.example.com")
         self.assertIn("sent to api.github.com and nowhere else", printed)
-        self.assertEqual(code, 1)
+        self.assertEqual((code, self.state()), (1, ("failed", NEW)))
         self.assertTrue(self.untouched())
+
+    def test_tells_a_build_that_does_not_fit_from_a_passing_trouble_and_never_loops(self):
+        # The build fails, as when an official change collides with one of ours: known at once.
+        self.hub.when_dispatched = lambda: self.hub.add(
+            NEW, number=9, event="workflow_dispatch", conclusion="failure"
+        )
+        started = time.monotonic()
+        code, printed = self.run_updater(T3_INTERFACE_WAIT="30")
+        self.assertEqual(code, 1)
+        self.assertIn(f"GitHub could not build the interface for T3 Code {NEW}:", printed)
+        self.assertIn("https://github.test/runs/9", printed)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertTrue(self.untouched())
+        self.assertEqual(self.state(), ("unfit", NEW))
+        self.assertEqual(self.told()["url"], "https://github.test/runs/9")
+        # The same commit is not built a second time: asking again and again would be a loop.
+        code, _ = self.run_updater(T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, len(self.hub.dispatched), self.state()), (1, 1, ("unfit", NEW)))
+        self.assertTrue(self.untouched())
+        # A new commit on the branch, as a repair makes one, is built.
+        self.hub.head = "commit-2"
+        self.hub.when_dispatched = lambda: self.hub.add(NEW, number=10, event="workflow_dispatch")
+        code, _ = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
+        self.assertEqual((code, len(self.hub.dispatched), self.state()), (0, 2, ("ready", NEW)))
+        self.assertEqual((self.version(), self.version(".staged")), (OLD, NEW))
 
     def test_takes_only_a_build_this_repository_made_on_its_own_branch(self):
         for number, run in enumerate(

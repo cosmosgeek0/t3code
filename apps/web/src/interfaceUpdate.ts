@@ -1,6 +1,5 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { APP_BASE_NAME, APP_VERSION } from "./branding";
-import { toastManager } from "./components/ui/toast";
+import { APP_VERSION } from "./branding";
 import {
   type LocalHost,
   localHost,
@@ -8,132 +7,171 @@ import {
   startProgram,
   stopProgram,
 } from "./hiddenProgram";
+import { interfaceStatus } from "./interfaceStatus";
 import {
-  type InterfaceUpdateAttempt,
   type InterfaceUpdateStatus,
-  interfaceUpdateStep,
-  parseInterfaceUpdateAttempt,
+  interfaceUpdatePlan,
   parseInterfaceUpdateStatus,
+  pendingAppUpdate,
 } from "./interfaceUpdate.logic";
 
 /**
- * This interface is a folder outside T3, so a T3 update leaves it as it was: built for the
- * version before. When it finds itself in a T3 of another version it has its updater, a program
- * in the same folder, fetch the build for that version and swap the folder. See
- * ember/interface_update.py.
+ * A T3 update leaves this interface, a folder outside T3, built for the version before. So its
+ * updater fetches the matching build as soon as T3 says an update is waiting, and puts it in
+ * place once T3 was updated. All this follows is the file the updater writes into the folder, so
+ * a reload or a restart of T3 loses nothing. See ember/README.md.
  */
 const TERMINAL = { threadId: ThreadId.make("interface-update"), terminalId: "interface-update" };
 const UPDATER = ".agents/t3-interface/ember/interface_update.py";
 const STATUS_URL = "/interface-update.json";
-// Kept for this launch of T3 only: a new launch may try again.
-const ATTEMPT_KEY = "t3code:interface-update:v1";
-const START_AFTER_MS = 10_000;
+// Shared by T3's windows: the one that holds it runs the updater, the others only show.
+const LOCK = "t3code:interface-update";
+// Until T3 is connected, while the updater is at work, and otherwise.
+const CONNECT_EVERY_MS = 1_000;
+const FOLLOW_EVERY_MS = 5_000;
 const LOOK_EVERY_MS = 30_000;
-const STATUS_EVERY_MS = 3_000;
-// GitHub may have to build the interface first, which takes minutes.
-const FETCH_LIMIT_MS = 25 * 60_000;
-const SWAP_LIMIT_MS = 60_000;
+// A run that was started gets this long to write its first word before another is started.
+const FIRST_WORD_MS = 60_000;
+// An updater that never says anything is not started again and again, only now and then.
+const SILENT_STARTS = 3;
+const SILENT_RETRY_MS = 10 * 60_000;
+const NO_WORD = "The interface's updater did not answer.";
 const QUIET_EVERY_MS = 5_000;
 const RELOAD_AFTER_MS = 5_000;
-// The updater's words are English, and so are these; they stay out of T3's translation files.
-const NO_WORD = "The updater did not finish in time.";
-const notMatched = (version: string, why: string) =>
-  `This interface was built for version ${APP_VERSION} and could not be matched to ${version}. ${why}`;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const remember = (attempt: InterfaceUpdateAttempt) =>
-  window.sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
 
-async function status(version: string): Promise<InterfaceUpdateStatus | null> {
+async function told(): Promise<InterfaceUpdateStatus | null> {
   try {
     const response = await fetch(`${STATUS_URL}?at=${Date.now()}`, { cache: "no-store" });
-    return response.ok ? parseInterfaceUpdateStatus(await response.text(), version) : null;
+    return response.ok ? parseInterfaceUpdateStatus(await response.text()) : null;
   } catch {
     return null;
   }
 }
 
-/** Runs the updater in `mode` for `host`'s version; its last word, or null when none came in time. */
-async function update(host: LocalHost, mode: "prepare" | "apply", limit: number) {
-  const started = Date.now() / 1_000;
-  await startProgram(host, TERMINAL, `${host.home}/${UPDATER}`, {
-    T3_INTERFACE_MODE: mode,
-    T3_INTERFACE_VERSION: host.version,
-  });
+/** The update T3 itself has found or downloaded; null where T3 is not the desktop app. */
+async function pendingUpdate(): Promise<string | null> {
   try {
-    for (const deadline = Date.now() + limit; Date.now() < deadline;) {
-      await sleep(STATUS_EVERY_MS);
-      const told = await status(host.version);
-      // The file may still hold what an earlier run said; only this run's last word counts.
-      if (told && told.time >= started - 5 && told.state !== "working") return told;
-    }
+    return pendingAppUpdate((await window.desktopBridge?.getUpdateState()) ?? null);
+  } catch {
     return null;
-  } finally {
-    await stopProgram(host, TERMINAL).catch(() => {});
   }
 }
 
-function gaveUp(version: string, why: string) {
-  remember({ version, state: "failed" });
-  const description = notMatched(version, why);
-  toastManager.add({ type: "warning", title: APP_BASE_NAME, description, timeout: 30_000 });
-  return true;
+async function reading() {
+  const { readAloudController } = await import("./speech/readAloud");
+  const { status } = readAloudController.getSnapshot();
+  return status === "loading" || status === "playing" || status === "paused";
 }
 
-/** Does the next thing about a mismatch; true once nothing more is to be done in this launch. */
-async function match(host: LocalHost): Promise<boolean> {
-  const version = host.version;
-  const kept = parseInterfaceUpdateAttempt(window.sessionStorage.getItem(ATTEMPT_KEY));
-  const step = interfaceUpdateStep(APP_VERSION, version, kept);
-  if (step === "match" || step === "settled") return true;
-  // An interface that came without its updater does not update itself.
-  if (!(await programExists(host, `${host.home}/${UPDATER}`))) return true;
-  let ready = step === "apply";
-  if (!ready) {
-    remember({ version, state: "working" });
-    const told = await update(host, "prepare", FETCH_LIMIT_MS);
-    // "current": the folder already holds the matching build, and only this page is old.
-    if (told?.state !== "ready" && told?.state !== "current")
-      return gaveUp(version, told?.message ?? NO_WORD);
-    ready = told.state === "ready";
-    remember({ version, state: ready ? "ready" : "applied" });
-  }
-  if (ready) {
-    // The swap reloads the window. T3 keeps a typed draft through that, but not a reading.
-    const { readAloudController } = await import("./speech/readAloud");
-    const reading = () => {
-      const { status } = readAloudController.getSnapshot();
-      return status === "loading" || status === "playing" || status === "paused";
-    };
-    while (reading()) await sleep(QUIET_EVERY_MS);
-    const told = await update(host, "apply", SWAP_LIMIT_MS);
-    if (told?.state !== "applied") return gaveUp(version, told?.message ?? NO_WORD);
-    remember({ version, state: "applied" });
-  }
-  // T3 reloads its window when the folder changes. Where nothing does, the page does it itself.
-  setTimeout(() => window.location.reload(), RELOAD_AFTER_MS);
-  return true;
-}
-
-/** Keeps this interface matching the T3 it runs in, without anyone asking. */
+/** Keeps this interface matching the T3 it runs in, and ready for the T3 that comes next. */
 export function matchInterfaceToApp() {
+  let runner = false;
+  let hasUpdater: boolean | undefined;
+  let started: { readonly version: string; readonly at: number; count: number } | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
-  const look = async () => {
-    const host = busy ? null : localHost();
-    if (!host) return;
-    busy = true;
-    try {
-      // Anything unforeseen ends this launch's attempt: it is never a loop.
-      const settled = await match(host).catch(() => gaveUp(host.version, NO_WORD));
-      if (settled) clearInterval(timer);
-    } finally {
-      busy = false;
+
+  const run = (host: LocalHost, mode: "prepare" | "apply", version: string) => {
+    const count = started?.version === version ? started.count + 1 : 1;
+    started = { version, at: Date.now(), count };
+    return startProgram(host, TERMINAL, `${host.home}/${UPDATER}`, {
+      T3_INTERFACE_MODE: mode,
+      T3_INTERFACE_VERSION: version,
+    });
+  };
+
+  /** Looks, shows, and does the next thing; the time to wait before looking again. */
+  const look = async (): Promise<number> => {
+    const host = localHost();
+    if (!host) return CONNECT_EVERY_MS;
+    // An interface that came without its updater says nothing and holds no update.
+    hasUpdater ??= await programExists(host, `${host.home}/${UPDATER}`);
+    if (!hasUpdater) return LOOK_EVERY_MS * 20;
+    const pending = await pendingUpdate();
+    const status = pending === null && host.version === APP_VERSION ? null : await told();
+    const plan = interfaceUpdatePlan({
+      built: APP_VERSION,
+      running: host.version,
+      pending,
+      status,
+      now: Date.now() / 1_000,
+    });
+    const version = plan.target;
+    if (started && Date.now() - started.at > SILENT_RETRY_MS) started = undefined;
+    const mine = started?.version === version ? started : undefined;
+    const silent =
+      mine !== undefined &&
+      mine.count >= SILENT_STARTS &&
+      status?.version !== version &&
+      Date.now() - mine.at >= FIRST_WORD_MS;
+    interfaceStatus.show(
+      silent && plan.notice
+        ? {
+            kind: "unreachable",
+            version: plan.notice.version,
+            behind: plan.notice.behind,
+            message: NO_WORD,
+          }
+        : plan.notice,
+    );
+    if (version === null || !runner) return LOOK_EVERY_MS;
+    switch (plan.action) {
+      case "wait":
+        return FOLLOW_EVERY_MS;
+      case "none":
+        // The updater has said its last word; its terminal is closed.
+        if (mine) await stopProgram(host, TERMINAL).catch(() => {});
+        started = undefined;
+        return LOOK_EVERY_MS;
+      case "reload":
+        window.location.reload();
+        return LOOK_EVERY_MS;
+      case "prepare":
+        if (mine && Date.now() - mine.at < FIRST_WORD_MS) return FOLLOW_EVERY_MS;
+        if (silent) return LOOK_EVERY_MS;
+        await run(host, "prepare", version);
+        return FOLLOW_EVERY_MS;
+      case "apply": {
+        // The swap reloads the window. T3 keeps a typed draft through that, but not a reading.
+        if (await reading()) return QUIET_EVERY_MS;
+        if (mine && Date.now() - mine.at < FIRST_WORD_MS) return FOLLOW_EVERY_MS;
+        interfaceStatus.expectUpdated({ version, from: APP_VERSION, off: status?.off ?? [] });
+        await run(host, "apply", version);
+        // T3 reloads its window when the folder changes. Where nothing does, "applied" does.
+        await sleep(RELOAD_AFTER_MS);
+        return FOLLOW_EVERY_MS;
+      }
     }
   };
-  let timer: ReturnType<typeof setInterval> | undefined;
-  // Long after startup, which it must not slow down.
-  setTimeout(() => {
-    timer = setInterval(() => void look(), LOOK_EVERY_MS);
-    void look();
-  }, START_AFTER_MS);
+
+  const tick = async () => {
+    if (busy) return;
+    busy = true;
+    clearTimeout(timer);
+    // Anything unforeseen is looked at again later, never in a tight loop.
+    const wait = await look().catch(() => LOOK_EVERY_MS);
+    busy = false;
+    timer = setTimeout(() => void tick(), wait);
+  };
+
+  if (navigator.locks)
+    void navigator.locks.request(LOCK, () => {
+      runner = true;
+      void tick();
+      // Held for as long as this window lives; another window takes over when it closes.
+      return new Promise(() => {});
+    });
+  else runner = true;
+  // T3 says at once when it finds or downloads an update; the matching build is fetched then.
+  // It also says every step of a download, which changes nothing here.
+  let seen: string | null = null;
+  window.desktopBridge?.onUpdateState((state) => {
+    const pending = pendingAppUpdate(state);
+    if (pending === seen) return;
+    seen = pending;
+    void tick();
+  });
+  void tick();
 }
