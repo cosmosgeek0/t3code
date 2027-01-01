@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useGT } from "gt-react";
 import { Star } from "lucide-react";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
@@ -13,7 +13,8 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentScope } from "~/state/session";
-import { bookmarkIcons } from "./bookmarkIcons";
+import { useFileUrl } from "../files/useFileUrl";
+import { bookmarkIconCache, readBookmarkIcons } from "./bookmarkIcons";
 import { FaviconImage } from "./PreviewFaviconIcon";
 
 export interface Bookmark {
@@ -72,6 +73,10 @@ export function chromeBookmarks(contents: string): Bookmark[] {
 
 export function useChromeBookmarks(thread: ScopedThreadRef, enabled: boolean) {
   const local = usePrimaryEnvironmentId();
+  const fileUrl = useFileUrl(thread.environmentId);
+  const iconFile = useEffectEvent(async (home: string) =>
+    fileUrl?.(home, "Library/Application Support/Google/Chrome/Default/Favicons"),
+  );
   const canRead = useEnvironmentScope(thread.environmentId, AuthFilesystemReadScope);
   const [items, setItems] = useState<{ host: string; entries: Bookmark[] } | null>(null);
   const allowed =
@@ -107,41 +112,22 @@ export function useChromeBookmarks(thread: ScopedThreadRef, enabled: boolean) {
           entries.push(entry);
         }
       }
+      if (abort.signal.aborted || !entries.length) return;
+      const urls = entries.map((item) => item.url);
+      const cache = await bookmarkIconCache(local, urls);
+      const show = (icons: ReadonlyMap<string, string>) => {
+        if (!abort.signal.aborted)
+          setItems({
+            host: local,
+            entries: entries.map((item) => ({ ...item, icon: icons.get(item.url) })),
+          });
+      };
+      show(cache.current());
       if (abort.signal.aborted) return;
-      setItems({ host: local, entries });
-      if (!entries.length) return;
-      // The icon file is optional. Keep the bar usable while it loads and if
-      // Chrome is writing it, it is too large, or its schema changes.
-      const cache = await executeAtomQuery(
-        appAtomRegistry,
-        projectEnvironment.readFile({
-          environmentId: local,
-          input: {
-            cwd: home,
-            relativePath: "Library/Application Support/Google/Chrome/Default/Favicons",
-            allowMissing: true,
-            encoding: "base64",
-          },
-        }),
-        { signal: abort.signal, reportFailure: false },
-      );
-      if (
-        abort.signal.aborted ||
-        cache._tag === "Failure" ||
-        cache.value.truncated ||
-        !cache.value.contents
-      )
-        return;
-      const icons = await bookmarkIcons(
-        cache.value.contents,
-        entries.map((item) => item.url),
-      );
-      if (!abort.signal.aborted && icons.size) {
-        setItems({
-          host: local,
-          entries: entries.map((item) => ({ ...item, icon: icons.get(item.url) })),
-        });
-      }
+      const src = await iconFile(home);
+      if (!src || abort.signal.aborted) return;
+      const fresh = await readBookmarkIcons(src, urls, abort.signal);
+      if (fresh.size && !abort.signal.aborted) show(await cache.update(fresh, abort.signal));
     };
     void load().catch(() => {});
     return () => abort.abort();

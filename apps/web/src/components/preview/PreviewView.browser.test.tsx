@@ -334,11 +334,54 @@ it("selects the nearest 32px local PNG only for exact bookmark URLs", async () =
       CREATE TABLE favicon_bitmaps(icon_id INTEGER, width INTEGER, image_data BLOB);
       INSERT INTO icon_mapping VALUES ('https://a.test/',1),('https://b.test/',2);
       INSERT INTO favicon_bitmaps VALUES (1,16,x'89504e470d0a1a0a10'),(1,32,x'89504e470d0a1a0a20'),(2,32,x'89504e470d0a1a0a40');`);
-    const encoded = btoa(String.fromCharCode(...db.export()));
-    const icons = await bookmarkIcons(encoded, ["https://a.test/", "https://b.test/other"]);
+    const icons = await bookmarkIcons(db.export(), ["https://a.test/", "https://b.test/other"]);
     expect([...icons]).toEqual([["https://a.test/", "data:image/png;base64,iVBORw0KGgog"]]);
   } finally {
     db.close();
+  }
+});
+
+it("reads an icon file over 1 MiB and retains good images across failed and partial refreshes", async () => {
+  const [{ default: initSqlJs }, { default: wasmUrl }, { bookmarkIconCache, readBookmarkIcons }] =
+    await Promise.all([
+      import("sql.js"),
+      import("sql.js/dist/sql-wasm.wasm?url"),
+      import("./bookmarkIcons"),
+    ]);
+  const sql = await initSqlJs({ locateFile: () => wasmUrl });
+  const db = new sql.Database();
+  const urls = ["https://one.test/", "https://two.test/path"];
+  const png = document.createElement("canvas");
+  png.width = 32;
+  png.height = 32;
+  const icon = png.toDataURL();
+  const bytes = Uint8Array.from(atob(icon.split(",")[1]!), (c) => c.charCodeAt(0));
+  db.exec(`CREATE TABLE icon_mapping(page_url TEXT,icon_id INTEGER);
+ CREATE TABLE favicon_bitmaps(icon_id INTEGER,width INTEGER,image_data BLOB);
+ CREATE TABLE large_file(padding BLOB);INSERT INTO large_file VALUES (zeroblob(1245184));`);
+  urls.forEach((url, i) => {
+    db.run("INSERT INTO icon_mapping VALUES (?,?)", [url, i]);
+    db.run("INSERT INTO favicon_bitmaps VALUES (?,32,?)", [i, bytes]);
+  });
+  const file = db.export();
+  db.close();
+  expect(file.length).toBeGreaterThan(1048576);
+  const asset = URL.createObjectURL(new Blob([new Uint8Array(file)]));
+  const signal = new AbortController().signal;
+  const host = "bookmark-cache-test";
+  try {
+    const cached = await bookmarkIconCache(host, urls);
+    const fresh = await readBookmarkIcons(asset, urls, signal);
+    expect(fresh.size).toBe(2);
+    await cached.update(fresh, signal);
+    const reopened = await bookmarkIconCache(host, urls);
+    expect(reopened.current().get(urls[0]!)).toBe(icon);
+    await reopened.update(new Map([[urls[0]!, icon.slice(0, 52)]]), signal);
+    await reopened.update(new Map(), signal);
+    expect([...reopened.current().values()]).toEqual([icon, icon]);
+  } finally {
+    URL.revokeObjectURL(asset);
+    localStorage.removeItem(`t3code:bookmark-icons:v1:${host}`);
   }
 });
 
