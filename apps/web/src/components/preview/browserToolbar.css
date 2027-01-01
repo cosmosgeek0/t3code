@@ -3,7 +3,7 @@
 [data-browser-tabs],
 [data-desktop-browser] form[data-surface-subheader] {
   --browser-surface: #f5fafb;
-  --browser-ink: #22363d;
+  --browser-ink: #1c272a;
   --browser-hover: #27495916;
   --browser-trim: #cde7ee;
   --browser-accent: #98ebff;
@@ -12,6 +12,8 @@
   --browser-line: #20394122;
   color: var(--browser-ink);
   color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
   @media (forced-colors: active) {
     color: CanvasText;
   }
@@ -30,29 +32,62 @@
 [data-browser-tabs] {
   container: desktop-tabs / inline-size;
   background: var(--browser-trim);
-  gap: 6px;
-  padding-inline-start: 7px;
+  height: 42px;
+  min-height: 42px;
+  border-radius: 14px 14px 0 0;
+  color: #35484d;
+  gap: 4px;
+  padding-inline-start: 8px;
+  & > div:first-of-type {
+    gap: 8px;
+  }
+  & > div:last-child:not(:first-of-type) {
+    padding-inline-start: 5px;
+    border-inline-start: 1px solid var(--browser-line);
+  }
   & [data-browser-tab-picker] {
     -webkit-app-region: no-drag;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--browser-pill);
-    width: 26px;
-    height: 26px;
+    width: 27px;
+    height: 27px;
+    margin-inline-end: 1px;
+    & svg {
+      width: 17px;
+      height: 17px;
+      stroke-width: 2.5;
+    }
     flex: none;
   }
   & [data-active-tab] {
-    height: min(40px, calc(100% - 5px));
-    gap: 5px;
+    height: 36px;
+    gap: 8px;
     align-self: end;
-    max-width: 214px;
-    margin-top: 5px;
-    border-radius: 11px 11px 0 0;
-    padding-inline: 9px 6px;
-    font-size: 12px;
-    color: inherit;
+    max-width: 223px;
+    margin-top: 6px;
+    border-radius: 12px 12px 0 0;
+    padding-inline: 12px 9px;
+    font-size: 13px;
+    color: var(--browser-ink);
+    & > span:first-child :is(svg, img) {
+      height: 16px;
+      width: 16px;
+    }
+    & > button:has(.truncate) {
+      font-size: inherit;
+      font-weight: 400;
+    }
+    & > button:last-of-type {
+      min-width: 0;
+    }
+    & > button.order-last svg {
+      width: 14px;
+      height: 14px;
+      stroke-width: 2.5;
+    }
   }
   & [data-active-tab="true"]:not([data-selected-tab]) {
-    min-width: min(170px, 32cqi);
+    width: min(223px, 48cqi);
     background-color: var(--browser-surface);
     &::before,
     &::after {
@@ -80,21 +115,28 @@
   }
   & [data-right-panel-tab-list] {
     flex: 0 1 auto;
-    padding-inline-start: 5px;
+    width: max-content;
+    height: 100%;
+    & [data-browser-tab-track] {
+      padding-inline: 8px;
+    }
   }
   & [data-browser-new-tab] {
     width: 29px;
     height: 29px;
+    margin-inline-start: -3px;
     border-radius: 50%;
   }
   & [data-browser-new-tab] svg {
+    color: #34464b;
+    stroke-width: 2.3;
     width: 18px;
     height: 18px;
   }
 }
 @container desktop-tabs (max-width: 480px) {
   [data-browser-tabs] [data-active-tab] {
-    max-width: 150px;
+    max-width: min(182px, 42cqi);
   }
 }
 
@@ -113,10 +155,30 @@
   height: auto;
   min-height: 0;
   margin-bottom: 0;
-  padding: 5px 7px 3px;
+  padding: 6px 7px 4px;
   background: var(--browser-surface);
   border-bottom: 1px solid var(--browser-line);
   font-size: 12px;
+  & [role="group"]:not([data-browser-bookmarks]) {
+    gap: 3px;
+    & button {
+      width: 29px;
+      height: 29px;
+      color: #38474c;
+      & svg {
+        width: 17px;
+        height: 17px;
+        stroke-width: 2.25;
+      }
+    }
+    & button:disabled {
+      opacity: 0.42;
+    }
+  }
+  & > button:has(.lucide-ellipsis-vertical) svg {
+    width: 17px;
+    height: 17px;
+  }
   & [role="group"] button,
   & > button:not([data-browser-profile]) {
     border-radius: 50%;
@@ -148,9 +210,12 @@
     flex: none;
   }
   & [data-slot="input-group"] {
+    & [data-browser-round] svg {
+      stroke-width: 2.35;
+    }
     flex: 1 1 0;
     min-width: 0;
-    height: 32px;
+    height: 33px;
     border-radius: 18px;
     background: var(--browser-field);
     border: 0;
@@ -170,9 +235,9 @@
     & input[data-preview-url-input] {
       min-width: 0;
       height: 28px;
-      padding-inline: 10px;
+      padding-inline: 7px;
       color: #172429;
-      font-size: 13px;
+      font-size: 13.5px;
       text-overflow: ellipsis;
       &::placeholder {
         color: #47646d;
@@ -184,15 +249,37 @@
       color: inherit;
     }
   }
+  & [data-page-tools] {
+    background: var(--browser-surface);
+    width: 23px;
+    height: 23px;
+    & svg {
+      width: 15px;
+      height: 15px;
+    }
+    &[data-busy] {
+      color: #b42318;
+    }
+  }
   & [data-browser-profile] {
-    max-width: 105px;
+    max-width: 110px;
+    font-size: 13px;
     padding: 0 9px 0 5px;
     background-color: var(--browser-accent);
     margin-inline-start: 3px;
-    height: 29px;
-    & svg {
-      width: 19px;
-      height: 19px;
+    height: 30px;
+    & [data-browser-initial] {
+      display: grid;
+      width: 22px;
+      height: 22px;
+      flex: none;
+      place-items: center;
+      border-radius: 50%;
+      color: var(--browser-surface);
+      background-color: var(--browser-ink);
+      border: 1.5px solid var(--browser-surface);
+      font-size: 10px;
+      font-weight: 600;
     }
     &:hover {
       background: #74e2fd;
@@ -200,15 +287,29 @@
   }
   & [data-browser-break] {
     flex: 0 0 100%;
-    height: 3px;
+    height: 6px;
   }
   & [data-browser-bookmarks] {
     display: flex;
     flex: 1 1 0;
     align-items: center;
     min-width: 0;
-    padding-inline-start: 4px;
-    border-inline-end: 1px solid var(--browser-line);
+    padding-inline-start: 1px;
+    height: 31px;
+    gap: 4px;
+    & [data-browser-round] svg {
+      width: 16px;
+      height: 16px;
+      color: #3c4a4e;
+      stroke-width: 2.35;
+    }
+  }
+  & [data-browser-divider] {
+    width: 1px;
+    height: 16px;
+    margin-inline: 2px 3px;
+    flex: none;
+    background: #8edff1;
   }
   & [data-browser-bookmark-strip] {
     display: flex;
@@ -217,6 +318,10 @@
     overflow: clip;
     & > button {
       padding-inline: 7px;
+      height: 28px;
+      border-radius: 7px;
+      font-weight: 400;
+      font-size: 12px;
       max-width: 136px;
     }
   }
@@ -238,6 +343,9 @@
   font-size: 11px;
   font-weight: 600;
   color: #345260;
+  &:has(img) {
+    background-color: transparent;
+  }
 }
 
 @container desktop-address (max-width: 560px) {
@@ -247,7 +355,7 @@
       width: 28px;
       padding: 0;
     }
-    & [data-browser-profile] span {
+    & [data-browser-profile] [data-browser-name] {
       display: none;
     }
   }
@@ -263,8 +371,12 @@
     & [data-slot="input-group"] {
       margin-inline: 1px;
     }
-    & [role="group"] {
+    & [role="group"]:not([data-browser-bookmarks]) {
       gap: 0;
+      & button {
+        width: 24px;
+        height: 26px;
+      }
     }
   }
 }

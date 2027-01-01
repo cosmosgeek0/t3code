@@ -86,7 +86,7 @@ import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { useChromeBookmarks } from "./ChromeBookmarks";
-import { BrowserBookmarks, BrowserProfile } from "./BrowserToolbar";
+import { BrowserBookmarks, BookmarkSearch, BrowserProfile, StartMenu } from "./BrowserToolbar";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
@@ -1105,7 +1105,32 @@ export function PreviewView({
             ? gt`Page didn't load. Pick is unavailable until the page renders`
             : undefined
         }
-        profileActions={desktopToolbar && <BrowserProfile name={activeProfileName} />}
+        profileActions={
+          desktopToolbar && (
+            <BrowserProfile
+              name={
+                snapshot
+                  ? activeProfileName
+                  : previewProfileName(
+                      browserDefaults.profiles,
+                      browserDefaults.profileId,
+                      messages,
+                    )
+              }
+            />
+          )
+        }
+        bookmarkSearch={
+          desktopToolbar &&
+          bookmarks.length > 0 && (
+            <BookmarkSearch
+              entries={bookmarks}
+              thread={threadRef}
+              url={url}
+              onOpen={(next) => void handleOpenServerUrl(next)}
+            />
+          )
+        }
         bookmarkBar={
           desktopToolbar && (
             <BrowserBookmarks
@@ -1135,7 +1160,9 @@ export function PreviewView({
           ) : null
         }
         trailingActions={
-          moreMenuActions ? (
+          desktopToolbar && showEmptyState ? (
+            <StartMenu />
+          ) : moreMenuActions ? (
             <PreviewMoreMenu
               enabled={
                 runtimeTabId !== null &&

@@ -17,6 +17,7 @@ import {
 import { T, useGT } from "gt-react";
 
 import { Button } from "~/components/ui/button";
+import { PageTools } from "./BrowserToolbar";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -48,6 +49,7 @@ interface Props {
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
   pickDisabledReason?: string | undefined;
+  bookmarkSearch?: ReactNode;
   profileActions?: ReactNode;
   bookmarkBar?: ReactNode;
   trailingActions?: ReactNode;
@@ -81,6 +83,7 @@ export function PreviewChromeRow({
   pickDisabled,
   pickDisabledReason,
   profileActions,
+  bookmarkSearch,
   bookmarkBar,
   trailingActions,
   leadingActions,
@@ -96,6 +99,79 @@ export function PreviewChromeRow({
     onSubmit(next);
     inputRef.current?.blur();
   };
+
+  const pageActions = (
+    <>
+      {onPickElement ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant={pickActive ? "secondary" : "ghost"}
+              size="icon-xs"
+              onClick={pickDisabled ? undefined : onPickElement}
+              aria-disabled={pickDisabled || undefined}
+              aria-description={pickDisabled && pickDisabledReason ? pickDisabledReason : undefined}
+              aria-label={pickActive ? gt`Cancel annotation` : gt`Annotate preview`}
+              aria-pressed={pickActive ? "true" : "false"}
+              type="button"
+            />
+          }
+          label={
+            pickDisabled && pickDisabledReason
+              ? pickDisabledReason
+              : pickActive
+                ? gt`Cancel annotation (Esc)`
+                : gt`Annotate elements, regions, and drawings`
+          }
+        >
+          <MousePointerClick className={cn(pickActive && "text-primary")} />
+        </SharedTooltipTrigger>
+      ) : null}
+      {onCapture ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant={recording ? "secondary" : "ghost"}
+              size="icon-xs"
+              onClick={(event) => onCapture(event.shiftKey)}
+              aria-label={recording ? gt`Stop recording` : gt`Capture screenshot`}
+              type="button"
+              className="relative"
+              disabled={captureDisabled}
+            />
+          }
+          label={recording ? gt`Stop recording` : gt`Screenshot · Shift-click to record`}
+        >
+          <Camera className={cn(recording && "text-destructive")} />
+          {recording ? (
+            <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
+          ) : null}
+        </SharedTooltipTrigger>
+      ) : null}
+      {onPictureInPicture ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant={pictureInPicture ? "secondary" : "ghost"}
+              size="icon-xs"
+              onPointerEnter={pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer}
+              onFocus={pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer}
+              onClick={onPictureInPicture}
+              aria-label={
+                pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`
+              }
+              aria-pressed={pictureInPicture ? "true" : "false"}
+              type="button"
+              disabled={pictureInPictureDisabled}
+            />
+          }
+          label={pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`}
+        >
+          <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
+        </SharedTooltipTrigger>
+      ) : null}
+    </>
+  );
 
   return (
     <div className="relative">
@@ -163,12 +239,19 @@ export function PreviewChromeRow({
         {leadingActions}
 
         <InputGroup variant="ghost" className="group/address h-7 flex-1">
+          {bookmarkBar && (
+            <InputGroupAddon align="inline-start">
+              <PageTools url={url} active={Boolean(pickActive || recording)}>
+                {pageActions}
+              </PageTools>
+            </InputGroupAddon>
+          )}
           <Tooltip>
             <TooltipTrigger
               render={
                 <InputGroupInput
                   ref={inputRef}
-                  value={inputFocused ? draft : url}
+                  value={inputFocused ? draft : bookmarkBar ? url.replace(/^https:\/\//i, "") : url}
                   onChange={(event) => setDraft(event.target.value)}
                   onFocus={() => {
                     setDraft(url);
@@ -229,6 +312,9 @@ export function PreviewChromeRow({
               </span>
             </InputGroupAddon>
           ) : null}
+          {bookmarkSearch && !inputFocused && (
+            <InputGroupAddon align="inline-end">{bookmarkSearch}</InputGroupAddon>
+          )}
         </InputGroup>
         {profileActions}
         {bookmarkBar && (
@@ -239,78 +325,7 @@ export function PreviewChromeRow({
           </>
         )}
 
-        {onPickElement ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={pickActive ? "secondary" : "ghost"}
-                size="icon-xs"
-                onClick={pickDisabled ? undefined : onPickElement}
-                aria-disabled={pickDisabled || undefined}
-                aria-description={
-                  pickDisabled && pickDisabledReason ? pickDisabledReason : undefined
-                }
-                aria-label={pickActive ? gt`Cancel annotation` : gt`Annotate preview`}
-                aria-pressed={pickActive ? "true" : "false"}
-                type="button"
-              />
-            }
-            label={
-              pickDisabled && pickDisabledReason
-                ? pickDisabledReason
-                : pickActive
-                  ? gt`Cancel annotation (Esc)`
-                  : gt`Annotate elements, regions, and drawings`
-            }
-          >
-            <MousePointerClick className={cn(pickActive && "text-primary")} />
-          </SharedTooltipTrigger>
-        ) : null}
-        {onCapture ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={recording ? "secondary" : "ghost"}
-                size="icon-xs"
-                onClick={(event) => onCapture(event.shiftKey)}
-                aria-label={recording ? gt`Stop recording` : gt`Capture screenshot`}
-                type="button"
-                className="relative"
-                disabled={captureDisabled}
-              />
-            }
-            label={recording ? gt`Stop recording` : gt`Screenshot · Shift-click to record`}
-          >
-            <Camera className={cn(recording && "text-destructive")} />
-            {recording ? (
-              <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
-            ) : null}
-          </SharedTooltipTrigger>
-        ) : null}
-        {onPictureInPicture ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={pictureInPicture ? "secondary" : "ghost"}
-                size="icon-xs"
-                onPointerEnter={
-                  pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer
-                }
-                onFocus={pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer}
-                onClick={onPictureInPicture}
-                aria-label={
-                  pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`
-                }
-                aria-pressed={pictureInPicture ? "true" : "false"}
-                type="button"
-                disabled={pictureInPictureDisabled}
-              />
-            }
-            label={pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`}
-          >
-            <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
-          </SharedTooltipTrigger>
-        ) : null}
+        {!bookmarkBar && pageActions}
         {!bookmarkBar && trailingActions}
       </form>
       <div

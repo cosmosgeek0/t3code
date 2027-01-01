@@ -174,7 +174,7 @@ describe("add surface launcher", () => {
       }),
     );
     expect(screen.container.querySelector("[data-panel-actions]")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "New tab", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "New browser tab", exact: true }));
     expect(onAddBrowser).toHaveBeenCalledTimes(1);
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     expect(await pressModT()).toBe(true);

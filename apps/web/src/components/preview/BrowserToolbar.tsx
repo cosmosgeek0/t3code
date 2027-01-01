@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { ChevronsRight, CircleUserRound } from "lucide-react";
+import { ChevronsRight, LayoutGrid, Star, MoreVertical, SlidersHorizontal } from "lucide-react";
+import type { ReactNode } from "react";
+import { Popover, PopoverTrigger, PopoverPopup } from "~/components/ui/popover";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { type Bookmark, BookmarkIcon } from "./ChromeBookmarks";
+import { type Bookmark, BookmarkIcon, ChromeBookmarks } from "./ChromeBookmarks";
 
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -12,6 +14,13 @@ const labels = {
   bookmarks: "Bookmarks bar",
   profile: "T3 browser profile",
   overflow: "More bookmarks",
+  showNames: "Show bookmark names",
+  justIcons: "Show bookmark icons only",
+  favorites: "Browse bookmarks",
+  tools: "Page tools",
+  settings: "Browser settings",
+  options: "Browser menu",
+  shortcuts: "Keyboard shortcuts",
 };
 
 interface Bookmarks {
@@ -48,6 +57,7 @@ function BookmarkMenu({ entries, thread, onOpen }: Bookmarks) {
 
 export function BrowserBookmarks({ entries, thread, onOpen }: Bookmarks) {
   const strip = useRef<HTMLDivElement>(null);
+  const [iconsOnly, setIconsOnly] = useState(false);
   const [count, setCount] = useState(0);
   // Keep only whole bookmarks in the tab order. Reserve space for the overflow
   // button while measuring so it never toggles itself on and off at a breakpoint.
@@ -71,6 +81,25 @@ export function BrowserBookmarks({ entries, thread, onOpen }: Bookmarks) {
 
   return (
     <div data-browser-bookmarks role="group" aria-label={labels.bookmarks}>
+      {entries.length > 0 && (
+        <>
+          <SharedTooltipTrigger
+            label={iconsOnly ? labels.showNames : labels.justIcons}
+            render={
+              <button
+                type="button"
+                data-browser-round
+                aria-label={iconsOnly ? labels.showNames : labels.justIcons}
+                aria-pressed={iconsOnly}
+                onClick={() => setIconsOnly((value) => !value)}
+              />
+            }
+          >
+            <LayoutGrid />
+          </SharedTooltipTrigger>
+          <span data-browser-divider aria-hidden />
+        </>
+      )}
       <div ref={strip} data-browser-bookmark-strip>
         {entries.map((entry, index) => (
           <SharedTooltipTrigger
@@ -86,7 +115,7 @@ export function BrowserBookmarks({ entries, thread, onOpen }: Bookmarks) {
             }
           >
             <BookmarkIcon small thread={thread} entry={entry} />
-            {!entry.iconOnly && (
+            {!iconsOnly && !entry.iconOnly && (
               <span className="truncate" dir="auto">
                 {entry.name}
               </span>
@@ -118,10 +147,114 @@ export function BrowserProfile({ name }: { name: string }) {
         />
       }
     >
-      <CircleUserRound />
-      <span className="truncate" dir="auto">
+      <span aria-hidden data-browser-initial>
+        {Array.from(name.trim())[0]?.toUpperCase()}
+      </span>
+      <span className="truncate" data-browser-name dir="auto">
         {name}
       </span>
     </SharedTooltipTrigger>
+  );
+}
+
+export function BookmarkSearch({ entries, thread, onOpen, url }: Bookmarks & { url: string }) {
+  const [open, setOpen] = useState(false);
+  if (!entries.length) return null;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        data-browser-round
+        aria-label={labels.favorites}
+        title={labels.favorites}
+      >
+        <Star fill={entries.some((entry) => entry.url === url) ? "currentColor" : "none"} />
+      </PopoverTrigger>
+      <PopoverPopup width="lg" align="end">
+        <div className="max-h-80 overflow-auto">
+          <ChromeBookmarks
+            entries={entries}
+            thread={thread}
+            disabled={false}
+            onOpen={(next) => {
+              setOpen(false);
+              onOpen(next);
+            }}
+          />
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+export function PageTools({
+  url,
+  children,
+  active,
+}: {
+  url: string;
+  children: ReactNode;
+  active: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  if (!url)
+    return (
+      <button
+        type="button"
+        data-browser-round
+        data-page-tools
+        aria-label={labels.settings}
+        onClick={() => void navigate({ to: "/settings/browser" })}
+      >
+        <SlidersHorizontal />
+      </button>
+    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        data-browser-round
+        data-page-tools
+        data-busy={active || undefined}
+        aria-label={labels.tools}
+        title={labels.tools}
+      >
+        <SlidersHorizontal />
+      </PopoverTrigger>
+      <PopoverPopup align="start" padding="compact">
+        <p dir="ltr" className="max-w-64 truncate text-xs font-medium">
+          {URL.parse(url)?.origin ?? url}
+        </p>
+        <div
+          className="mt-1 flex items-center gap-1"
+          onClickCapture={(event) => {
+            if (event.target instanceof Element && event.target.closest("button:enabled"))
+              setOpen(false);
+          }}
+        >
+          {children}
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+export function StartMenu() {
+  const navigate = useNavigate();
+  return (
+    <Menu>
+      <MenuTrigger type="button" data-browser-round aria-label={labels.options}>
+        <MoreVertical />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem onClick={() => void navigate({ to: "/settings/browser" })}>
+          {labels.settings}
+        </MenuItem>
+        <MenuItem onClick={() => void navigate({ to: "/settings/keybindings" })}>
+          {labels.shortcuts}
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
   );
 }

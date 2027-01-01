@@ -209,6 +209,8 @@ function shouldOpenDefaultBrowserProfileFromMenuClick(pointerType: string | unde
   return pointerType !== "touch";
 }
 
+const NEW_TAB_LABEL = "New tab";
+
 const SURFACE_DISABLED_REASONS = {
   browser: msg("Browser previews are only available in the T3 Code desktop app."),
   terminal: msg("Terminal surfaces are only available from a project thread."),
@@ -700,7 +702,8 @@ function surfaceTitle(
       return linkedThreadTitle(surface, resolve(msg`Thread on ${{ label: surface.label }}`));
     case "preview": {
       const snapshot = surface.resourceId ? sessions[surface.resourceId] : null;
-      if (!snapshot || snapshot.navStatus._tag === "Idle") return resolve(msg("Browser"));
+      if (!snapshot || snapshot.navStatus._tag === "Idle")
+        return isElectron ? NEW_TAB_LABEL : resolve(msg("Browser"));
       if (snapshot.navStatus.title.trim().length > 0) return snapshot.navStatus.title;
       try {
         return new URL(snapshot.navStatus.url).host || resolve(msg("Browser"));
@@ -1336,7 +1339,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const allTabsLabel = "All panel tabs";
   const browserTabs = isElectron && focusedSurface?.kind === "preview";
   const directTab = props.browserAvailable && (isElectron || focusedSurface?.kind === "preview");
-  const newTabLabel = "New tab";
+  const newTabLabel = "New browser tab";
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1860,6 +1863,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             }}
           >
             <div
+              data-browser-tab-track
               className={cn(
                 "flex h-full w-max min-w-full items-center gap-1 in-data-dragging-selection:overflow-x-clip",
                 // Native horizontal panning cancels a finger drag even when there's nothing to scroll.
