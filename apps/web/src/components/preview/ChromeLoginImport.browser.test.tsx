@@ -7,7 +7,8 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { ChromeLoginImportControl } from "./ChromeLoginImport";
-import { CONSENT_KEY } from "./ChromeLoginImport.logic";
+// A saved approval from an older build must be ignored.
+const CONSENT_KEY = "t3code:chrome-login-import-consent:v1";
 
 const LOCAL = EnvironmentId.make("local");
 
@@ -41,7 +42,7 @@ function fakeDesktop(consented: boolean) {
   return { list, importCookies, control };
 }
 
-it("asks once, imports Chrome's default profile into the one in use, and keeps the outcome", async () => {
+it("confirms each request for the active profile and keeps the outcome", async () => {
   const { importCookies, control } = fakeDesktop(false);
   await using screen = await render(control());
   await button.click();
@@ -66,7 +67,7 @@ it("asks once, imports Chrome's default profile into the one in use, and keeps t
   const outcome =
     "Imported Chrome's logins into the “Default” browser profile: 1,234 cookies. 1 cookie could not be copied (a.test).";
   await expect.element(screen.getByText(outcome)).toBeVisible();
-  // The start tab closes when a page opens; the outcome is there when it is back.
+  // The outcome remains available after switching tabs.
   await screen.rerender(null);
   await screen.rerender(control());
   await expect.element(screen.getByText(outcome)).toBeVisible();
@@ -74,8 +75,24 @@ it("asks once, imports Chrome's default profile into the one in use, and keeps t
   importCookies.mockResolvedValueOnce({ imported: 0, skipped: 0, skippedDomains: [] });
   await button.click();
   await expect
+    .element(page.getByText(/^Import Chrome logins into the “Default” T3 profile/))
+    .toBeVisible();
+  expect(importCookies).toHaveBeenCalledTimes(1);
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect
     .element(screen.getByText("Nothing was imported. Chrome has no saved logins."))
     .toBeVisible();
+});
+
+it("ignores old consent and leaves the browser alone on Cancel", async () => {
+  const { importCookies, control } = fakeDesktop(true);
+  await using screen = await render(control());
+  await button.click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "Import logins from Chrome", exact: true }))
+    .toBeEnabled();
+  expect(importCookies).not.toHaveBeenCalled();
 });
 
 it("says exactly why nothing was imported", async () => {
@@ -104,6 +121,7 @@ it("says exactly why nothing was imported", async () => {
   ] as const) {
     importCookies.mockRejectedValueOnce(new Error(ipc + message));
     await button.click();
+    await page.getByRole("button", { name: "Confirm" }).click();
     await expect.element(screen.getByText(said)).toBeVisible();
   }
 });

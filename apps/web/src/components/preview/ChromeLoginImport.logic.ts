@@ -8,21 +8,19 @@ import {
 import { findBrowserProfile, resolveBrowserProfiles } from "@t3tools/contracts/browserProfile";
 import type { DesktopPreviewBridge } from "@t3tools/contracts/ipc";
 import { browserImportFailureMessage } from "@t3tools/client-runtime/contract-labels";
-import * as Schema from "effect/Schema";
 
 import { requestConfirmDialog } from "~/confirmDialog";
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
-import { readLocalStorageValue, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { formatSkippedDomains } from "../settings/browserImportWizard.logic";
 
 /** Chrome's own name for the folder of its first profile. */
 const CHROME_PROFILE = "Default";
-export const CONSENT_KEY = "t3code:chrome-login-import-consent:v1";
 
-const CONSENT_QUESTION = [
-  "Import your Chrome logins into T3's browser?",
-  "Agents that use T3's browser can then act on those sites as you. This copies the logins Chrome has now and changes nothing in Chrome. T3 asks this only once.",
-].join("\n");
+const consentQuestion = (profileName: string) =>
+  [
+    `Import Chrome logins into the “${profileName}” T3 profile?`,
+    "Agents that use T3's browser can then act on those sites as you. This copies current logins only. Chrome and its extensions stay unchanged.",
+  ].join("\n");
 
 export type ImportBridge = Pick<
   DesktopPreviewBridge,
@@ -35,7 +33,7 @@ export interface ImportStatus {
   readonly profileId: string;
 }
 
-// Kept outside the start tab, which closes when a page opens, so the outcome is still there after.
+// Keep one operation across tab switches and show its result only on the target profile.
 let status: ImportStatus | null = null;
 let busy = false;
 const listeners = new Set<() => void>();
@@ -121,12 +119,11 @@ export async function importChromeLogins(
     if (chrome.unavailable) return say("failed", failureText(chrome.unavailable));
     if (!chrome.profiles.some((profile) => profile.directory === CHROME_PROFILE))
       return say("failed", failureText("unknownSourceProfile"));
-    if (!targetProfile(profileId)) return say("failed", failureText("sessionUnavailable"));
+    const destination = targetProfile(profileId);
+    if (!destination) return say("failed", failureText("sessionUnavailable"));
 
-    if (!readLocalStorageValue(CONSENT_KEY, false, Schema.Boolean)) {
-      if (!(await requestConfirmDialog(CONSENT_QUESTION))) return show(null);
-      writeLocalStorageValue(CONSENT_KEY, true, false, Schema.Boolean);
-    }
+    // Consent is specific to this request. A previous approval must never skip it.
+    if (!(await requestConfirmDialog(consentQuestion(destination.name)))) return show(null);
     say("running", "Importing Chrome's logins… Allow Keychain access if macOS asks.");
     try {
       const result = await bridge.importBrowserCookies({
