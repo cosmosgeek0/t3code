@@ -63,6 +63,18 @@ if [ "$version" != "$contained" ]; then
   # A hook that is switched off is not put on top: its file stays as official T3 has it.
   excluded=()
   while IFS= read -r file; do [ -z "$file" ] || excluded+=(":(exclude)$file"); done <<<"$off_files"
+  # Nightly 7137 added cancellation during speech preparation. Its merged
+  # controller cannot be applied backwards to 7098. For this pairing alone,
+  # retain the two files shipped on 7098 immediately before the 7137 merge.
+  if [ "$version" = 0.1.19-nightly.20261231.7098 ] && [ "$contained" = 0.1.19-nightly.20270101.7137 ]; then
+    for file in packages/client-runtime/src/readAloud{,.test}.ts; do
+      if grep -Fxq "$file" <<<"$off_files"; then continue; fi
+      git diff --quiet "$sync" "$commit" -- "$file" ||
+        fail "Read Aloud changed again. Check its 7098 compatibility before building."
+      excluded+=(":(exclude)$file")
+      git -C "$source" checkout -q "$sync^1" -- "$file"
+    done
+  fi
   git diff --binary "$official" "$commit" -- . ${excluded[@]+"${excluded[@]}"} | git -C "$source" apply --3way --index ||
     fail "This branch's changes do not fit official T3 Code $version: an official change collides with one of ours."
 else
