@@ -427,6 +427,7 @@ class UpdateTest(unittest.TestCase):
         code, printed = self.run_updater(T3_INTERFACE_MODE="prepare", T3_INTERFACE_WAIT="30")
         self.assertEqual((code, self.state(), self.version(".staged")), (0, ("ready", NEW), NEW))
         self.assertEqual(self.version(), OLD)
+        self.assertIn(f"Fetching the interface built for T3 Code {NEW}.", printed)
         # While the agent worked, the interface could say so and open its chat.
         self.assertEqual([(told["state"], told["thread"]) for told in seen], [("repairing", "mcp:repair-1")] * 2)
         self.assertIn("claudeAgent with claude-opus-5-6", seen[0]["message"])

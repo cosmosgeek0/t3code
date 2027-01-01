@@ -365,6 +365,7 @@ def download(settings, artifact, target):
         raise Failure(f"GitHub would not hand out the build (answer {status}).")
     digest = hashlib.sha256()
     size = 0
+    said = time.time()
     try:
         # GitHub stores builds elsewhere and signs the address. T3's sign-in does not go there.
         request = urllib.request.Request(location, headers={"User-Agent": "t3-interface-update"})
@@ -378,6 +379,10 @@ def download(settings, artifact, target):
                     raise Failure("The build is larger than any interface could be.")
                 digest.update(chunk)
                 out.write(chunk)
+                # A slow line must not look like a run that died.
+                if time.time() - said > 10:
+                    said = time.time()
+                    write_status(settings)
     except (OSError, ValueError):
         raise Failure("The build could not be downloaded.") from None
     expected = artifact.get("digest")
@@ -634,6 +639,7 @@ def prepare(settings, version, again=False):
                 artifact = build_on_github(settings, version)
             except Unfit as unfit:
                 artifact = repair(settings, version, unfit)
+    report(settings, version, "working", f"Fetching the interface built for T3 Code {version}.")
     fetching = f"{settings.folder}.fetching-{os.getpid()}"
     shutil.rmtree(fetching, ignore_errors=True)
     os.makedirs(os.path.join(fetching, "unpacked"))
