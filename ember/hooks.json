@@ -33,8 +33,8 @@
     },
     {
       "file": "apps/web/src/components/sidebar/SidebarChrome.tsx",
-      "lines": 2,
-      "feature": "The interface notice in the sidebar"
+      "lines": 4,
+      "feature": "The interface notice and Agent rules in the sidebar"
     },
     {
       "file": "apps/web/src/components/sidebar/SidebarUpdatePill.tsx",
