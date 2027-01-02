@@ -3,6 +3,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { VOICE_AUDIO_GRANT_STORAGE_KEY } from "@t3tools/client-runtime/voice-input";
 import { render, stubGlobal } from "../../test/render";
+import { randomUUID } from "../lib/utils";
 import { DictationDraft } from "./emberDictationDraft";
 import { dictationControls } from "./emberDictation";
 import { readTake, savedTakes } from "./emberDictationStore";
@@ -94,7 +95,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
       },
     }),
   );
-  const grantId = crypto.randomUUID();
+  const grantId = randomUUID();
   const previous = localStorage.getItem(VOICE_AUDIO_GRANT_STORAGE_KEY);
   localStorage.setItem(
     VOICE_AUDIO_GRANT_STORAGE_KEY,
@@ -130,7 +131,7 @@ it("offers the original draft its audio after a reload, retains edits on retry a
     return "spoken words";
   });
   const first = audio.open();
-  const draft = editor(crypto.randomUUID());
+  const draft = editor(randomUUID());
   await first.start(draft.target);
   expect(first.state.phase).toBe("recording");
   for (let i = 0; i < 47; i++) audio.feed(i / 50);
@@ -144,8 +145,8 @@ it("offers the original draft its audio after a reload, retains edits on retry a
   expect(pages.at(-1)!.at(-1)).toBeCloseTo(46 / 50);
 
   const second = audio.open();
-  const controls = dictationControls(second, () => draft.target, { ownerKey }, false);
-  await using screen = await render(<DictationDraft controls={controls} />);
+  const { dictation } = dictationControls(second, () => draft.target, { ownerKey }, false);
+  await using screen = await render(<DictationDraft controls={dictation} />);
   const restore = screen.getByRole("button", { name: "Recover" });
   await expect.element(restore).toBeVisible();
   expect(calls).toEqual([]);
@@ -164,7 +165,7 @@ it("offers the original draft its audio after a reload, retains edits on retry a
 it("saves the last short piece on microphone interruption but forgets an explicit cancel", async () => {
   using audio = audioSource(async () => "heard");
   const session = audio.open();
-  const { target } = editor(crypto.randomUUID());
+  const { target } = editor(randomUUID());
   await session.start(target);
   audio.feed(0.1);
   audio.feed(0.25);

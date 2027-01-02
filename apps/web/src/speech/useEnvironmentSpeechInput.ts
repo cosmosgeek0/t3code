@@ -791,7 +791,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       typeof navigator !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia) &&
       typeof AudioWorkletNode !== "undefined",
-    dictation: dictationControls(session, createTarget, input, rawAudio),
+    ...dictationControls(session, createTarget, input, rawAudio),
     status: currentStatus,
     transcriptionEnvironmentId: destination.environmentId,
     transcriptionEnvironmentLabel: destination.label,

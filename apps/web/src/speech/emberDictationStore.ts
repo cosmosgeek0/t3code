@@ -16,6 +16,15 @@ const day = 24 * 60 * 60 * 1_000;
 const range = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity]);
 let database: Promise<IDBDatabase> | undefined;
 
+let flushDraft = () => true;
+
+/** Keep the audio until the composer's normally debounced write has run. */
+export function bindDictationFlush(flush: () => boolean) {
+  flushDraft = flush;
+}
+
+export const flushDictationDraft = () => flushDraft();
+
 function drop(transaction: IDBTransaction, id: string) {
   transaction.objectStore("takes").delete(id);
   transaction.objectStore("pages").delete(range(id));

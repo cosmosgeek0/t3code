@@ -1,4 +1,4 @@
-import { bindDictationFlush } from "./speech/emberDictation";
+import { bindDictationFlush } from "./speech/emberDictationStore";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,

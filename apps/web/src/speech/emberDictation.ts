@@ -1,18 +1,18 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
-import { forgetTake, readTake, saveTake, type SavedTake } from "./emberDictationStore";
+import { randomUUID } from "../lib/utils";
+import {
+  flushDictationDraft,
+  forgetTake,
+  readTake,
+  saveTake,
+  type SavedTake,
+} from "./emberDictationStore";
 import type { VoiceInputSession, VoiceInputTarget } from "./voiceInputSession";
 
 const SAVE_FAILED = "Couldn’t save dictation on this device. Keep this window open.";
 const BUSY = "This recording is open in another window.";
 const UNAVAILABLE = "Couldn’t recover this recording. Check your voice settings and try again.";
 const PAGE_SAMPLES = 8_000;
-
-let flushDraft = () => true;
-
-/** Keep the audio until the composer's normally debounced write has run. */
-export function bindDictationFlush(flush: () => boolean) {
-  flushDraft = flush;
-}
 
 // A second window must never recover or discard an in-progress take.
 function hold(id: string) {
@@ -131,7 +131,7 @@ export class EmberDictation {
       const take = this.next;
       this.current = new Recording(
         take ?? {
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           grant: this.grant,
           owner: target.ownerKey,
           updated: Date.now(),
@@ -153,7 +153,7 @@ export class EmberDictation {
     }
     if (state.phase === "idle") {
       // Dismissing an error is not permission to discard its only recording.
-      const remove = current.committed ? flushDraft() : !current.retained;
+      const remove = current.committed ? flushDictationDraft() : !current.retained;
       this.detach(remove);
     }
   }
@@ -229,6 +229,8 @@ export function dictationControls(
   input: { ownerKey: string; disabled?: boolean | undefined; presented?: boolean | undefined },
   raw: boolean,
 ) {
-  if (!session || !session.key.grantId || input.presented === false || raw) return null;
-  return { session, target, owner: input.ownerKey, disabled: Boolean(input.disabled) };
+  if (!session || !session.key.grantId || input.presented === false || raw) return {};
+  return {
+    dictation: { session, target, owner: input.ownerKey, disabled: Boolean(input.disabled) },
+  };
 }

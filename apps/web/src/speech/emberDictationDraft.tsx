@@ -9,7 +9,7 @@ const REMOVE = "Discard";
 const CONFIRM = "Delete recording?";
 const KEEP = "Keep";
 
-type Controls = ReturnType<typeof dictationControls>;
+type Controls = ReturnType<typeof dictationControls>["dictation"] | null;
 
 export function DictationDraft({ controls }: { controls: Controls }) {
   if (!controls) return null;
@@ -30,13 +30,15 @@ function Draft({ session, target, owner, disabled }: NonNullable<Controls>) {
     let active = true;
     void savedTakes(owner)
       .then((list) => {
-        if (active) setTake(list.find((item) => item.grant === session.key.grantId));
+        if (active && dictation.read().revision === revision) {
+          setTake(list.find((item) => item.grant === session.key.grantId));
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [owner, ready, revision, session]);
+  }, [dictation, owner, ready, revision, session]);
 
   if (warning && !take) return <div className="text-sm text-muted-foreground">{warning}</div>;
   if (!ready || !take || take.grant !== session.key.grantId) return null;
