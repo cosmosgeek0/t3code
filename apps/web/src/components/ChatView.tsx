@@ -4240,7 +4240,7 @@ export default function ChatView(props: ChatViewProps) {
   }
 
   const locked = machineLocked || Boolean(draftThread?.promotedTo);
-  const inlineMenus = !draftId || !showComposerContextStrip;
+  const inlineMenus = !!draftId && !showComposerContextStrip;
   const machines = workMenu(activeProject, draftId, activeThreadShell, hasActiveSubagents, locked);
   const rightPanelContent = activeThreadRef ? (
     <ThreadRightPanelSurfaceContent
