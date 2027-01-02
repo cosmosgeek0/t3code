@@ -98,6 +98,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
     stubGlobal("desktopBridge", {
       getClientPlatform: () => "darwin",
       getLocalEnvironmentBootstraps: () => [],
+      getLocalEnvironmentEnabled: () => false,
       appleSpeech: {
         prepare: async () => ({ ok: true, value: "en" }),
         transcribe: async ({ pcm }: { pcm: Uint8Array<ArrayBuffer> }) => ({

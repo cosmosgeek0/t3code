@@ -118,6 +118,20 @@ the same lines: if official now fixes the same problem, take official's lines an
 file from the list; if not, put our fix back on top of the new official lines and keep its test
 passing. Read the fix's commit message on `BRANCH` to know what it is for.
 
+## Dictation
+
+Keep the live text inside the composer and separate from the editable draft until T3 inserts
+the result. Native streams report committed and tentative words. For batch providers, each
+request covers a separate span of the recording. Recovery saves the last accepted sample,
+so a retry sends only the missing audio. Streaming off keeps the original single request.
+
+The browser keeps unfinished takes in IndexedDB, tied to their draft and audio permission.
+It saves a page roughly every half second. A crash may lose the last unflushed samples.
+The browser drops the audio after a saved draft, cancellation or confirmed discard.
+On opening the database it prunes abandoned takes older than a day. Never send a recovered
+take automatically. Leave the user's T3 window alone and test with generated speech input
+in `speech/emberDictation.browser.test.tsx` on GitHub.
+
 ## 1. Set up
 
 Your shell is zsh. A variable followed by a colon needs braces there: write `${VERSION}:`, never
