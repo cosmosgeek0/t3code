@@ -50,6 +50,7 @@ import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
 import { announce } from "../lib/announce";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { readLocalApi } from "../localApi";
+import { threadFileDialog } from "../components/chat/ThreadFileDialog";
 import {
   readDelegatedUnderParent,
   readEnvironmentServerConfigLoaded,
@@ -1275,7 +1276,9 @@ export function useThreadActions() {
     const localApi = readLocalApi();
     const resolved = resolveThreadTarget(target);
 
+    const files = threadFileDialog(target, localApi);
     if (confirmThreadDelete && localApi) {
+      const localApi = files;
       const title =
         resolved?.thread.title ?? knownTitle ?? readArchivedThreadShell(target)?.title ?? null;
       const confirmationResult = await settlePromise(() =>
@@ -1297,6 +1300,7 @@ export function useThreadActions() {
       }
     }
 
+    if (files.selected) return deleteThread(target).then(files.finish);
     return deleteThread(target);
   };
 

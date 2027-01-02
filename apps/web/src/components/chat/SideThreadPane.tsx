@@ -29,6 +29,7 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { readLocalApi } from "../../localApi";
+import { threadFileDialog } from "./ThreadFileDialog";
 import {
   hostRightPanel,
   rightPanelHostRef,
@@ -238,7 +239,9 @@ export default function SideThreadPane(props: {
 
   const deleteSideChat = async () => {
     if (!canOperate || shell === null || deleting) return;
+    const files = threadFileDialog(threadRef, readLocalApi());
     if (confirmThreadDelete) {
+      const readLocalApi = () => files;
       const api = readLocalApi();
       if (!api) return;
       const confirmed = await settlePromise(() =>
@@ -258,6 +261,7 @@ export default function SideThreadPane(props: {
       input: { threadId },
     });
     setDeleting(false);
+    await files.finish(result);
     if (result._tag === "Success") {
       releaseComposerDraftUploads(threadRef);
       useComposerDraftStore.getState().clearDraftThread(threadRef);
