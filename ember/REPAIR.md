@@ -67,7 +67,9 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/settings/CodexCompactionSetting*.tsx`, `components/settings/codexCompaction*.ts`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
-`components/chat/ThreadNotes*.tsx`, `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
+`components/chat/ThreadNotes*.tsx`, `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/ComposerGoal*.tsx`,
+`components/chat/ComposerActivityPill*.tsx`, `components/chat/ComposerActivityPill.css`,
+`components/chat/Refurnish*.ts*`, `components/chat/RefurnishRequests.css`,
 `components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
@@ -98,17 +100,18 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/McpAppFrame.tsx` | 3 | Open subagents beside the current thread. |
 | `components/chat/useThreadLifecycle.tsx` | 2 | Open subagents beside the current thread. |
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
-| `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
+| `components/chat/ComposerBanner.tsx` | 2 | Omit the question drawer replaced by the popup. |
+| `components/ChatView.tsx` | 56 | Connect composer activity, goals and requests alongside the existing work controls. |
 | `components/chat/ThreadDetailsPanel.tsx` | 2 | Import and append Notes to the Context item. |
 | `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
 | `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
-| `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
+| `components/chat/ThreadActivityBanners.tsx` | 2 | Pass the full goal to the composer and keep the timeline fallback. |
 | `speech/browserVoiceInput.ts` | 3 | Transcribe at pauses for destinations without native streaming. |
 | `speech/browserPcmCapture.ts` | 7 | Save incoming dictation audio and recover without opening the microphone. |
 | `speech/voiceInputSession.ts` | 10 | Tie dictation recovery to its recording and the original audio permission. |
 | `speech/useEnvironmentSpeechInput.ts` | 4 | Connect recovery and streaming previews only to the original composer draft. |
 | `composerDraftStore.ts` | 2 | Flush a dictated draft before deleting its recovery audio. |
-| `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. Offer recovery inside the composer. |
+| `components/chat/ChatComposer.tsx` | 29 | Replace the clip with Machine and Folder, pass approvals and questions to the floating card and offer dictation recovery. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 | `components/settings/ProviderInstanceDetail.tsx` | 6 | Import the Codex threshold row and show it after the CLI launch fields, before environment variables. |

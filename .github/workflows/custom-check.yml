@@ -92,6 +92,9 @@ jobs:
         run: >-
           vp test run
           src/agentPanel.logic.test.ts
+          src/components/chat/ComposerActivityPill.browser.test.tsx
+          src/components/chat/ComposerGoal.browser.test.tsx
+          src/components/chat/RefurnishRequests.browser.test.tsx
           src/components/chat/ThreadNotes.browser.test.tsx
           src/components/chat/machineChoice.test.ts
           src/components/chat/machineLoad.logic.test.ts

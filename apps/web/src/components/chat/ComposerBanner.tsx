@@ -5,6 +5,7 @@ import type { ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
+import { isQuestionDrawer } from "./RefurnishDrawer";
 import { ScrollArea } from "../ui/scroll-area";
 
 export type ComposerBannerVariant = "default" | "error" | "info" | "success" | "warning";
@@ -124,6 +125,7 @@ function Root({
   density?: "default" | "comfortable" | "spacious";
   width?: "fill" | "content";
 }) {
+  if (isQuestionDrawer(props)) return null;
   return (
     <Surface
       className={cn(
