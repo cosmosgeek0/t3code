@@ -1,4 +1,3 @@
-import { DictationDraft } from "../../speech/emberDictationDraft";
 import { workControls, type MachineChoice } from "./ComposerMachine";
 import { createStore } from "zustand";
 import { copySnapshot } from "./copySnapshot";
@@ -5504,7 +5503,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 />
               </DeferredComposerCommandMenuLayer>
 
-              <DictationDraft controls={questionAttachmentTarget ? null : speechInput.dictation} />
               <div className="contents" inert={speechInput.freezesEditor || undefined}>
                 {!isComposerCollapsedMobile && queuedTiles && queuedTiles.length > 0 && (
                   <ComposerQueuedAttachmentRow

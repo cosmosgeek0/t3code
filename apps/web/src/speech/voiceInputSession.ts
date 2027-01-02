@@ -1,4 +1,3 @@
-import { EmberDictation } from "./emberDictation";
 import {
   postProcessEnvironmentTranscript,
   VoiceInputController,
@@ -72,7 +71,6 @@ export type VoiceRecordingContext = {
 };
 
 export type VoiceInputTarget = {
-  readonly storedDictation?: (() => string | null) | undefined;
   readonly attachRecording?:
     | ((wav: Uint8Array<ArrayBuffer>, addition: AttachmentAddition) => Promise<void>)
     | null;
@@ -136,7 +134,6 @@ function cleanupContext({ text, selection }: DraftInput): DraftInput {
  * recording belongs to the target that started it, not to whichever editor is mounted now.
  */
 export class VoiceInputSession {
-  readonly dictation: EmberDictation;
   readonly key: SessionKey;
   private readonly controller: VoiceInputController;
   private target: VoiceInputTarget | null = null;
@@ -165,7 +162,6 @@ export class VoiceInputSession {
   constructor(key: SessionKey) {
     this.key = key;
     const hasAudioConsent = key.grantId ? bindAudioGrant(key.grantId) : () => false;
-    this.dictation = new EmberDictation(key.grantId, hasAudioConsent);
     let recordingPreferences:
       | {
           readonly cleanup: SpeechPostProcessingOptions | null;
@@ -174,7 +170,6 @@ export class VoiceInputSession {
         }
       | undefined;
     const platformInput = {
-      dictation: this.dictation,
       hasAudioConsent,
       getStatusListener: () => this.onSpeechStatus,
       getStreamingEnabled: () =>
@@ -235,7 +230,6 @@ export class VoiceInputSession {
           cloudProvider: key.cloudProvider,
           cloudModel: key.cloudModel,
           onText: (preview) => {
-            this.dictation.partial(preview);
             if (!this.disposed) this.publishActivity({ ...this.activity, preview });
           },
         })
@@ -333,14 +327,12 @@ export class VoiceInputSession {
       commitDraft: (text, selection) => {
         const ownerKey = this.target?.ownerKey ?? null;
         this.target?.commitDraft(text, selection);
-        this.dictation.committed(this.target, text);
         if (ownerKey !== null && this.pendingSubmission?.ownerKey === ownerKey) {
           this.pendingSubmission.text = text;
         }
       },
       onStateChange: (state) => {
         if (this.disposed) return;
-        this.dictation.transition(state, this.target);
         const recordingStartedAt =
           state.phase !== "recording" ? null : (this.snapshot.recordingStartedAt ?? Date.now());
         this.publish({
@@ -471,7 +463,6 @@ export class VoiceInputSession {
   }
 
   dispose(): void {
-    this.dictation.detach();
     this.disposed = true;
     this.pendingSubmission = null;
     this.controller.dispose();

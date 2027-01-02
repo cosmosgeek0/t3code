@@ -1,4 +1,3 @@
-import { dictationControls, dictationPreview } from "./emberDictation";
 import { useAtomValue } from "@effect/atom-react";
 import {
   cancelEnvironmentSpeechModelDownload,
@@ -435,7 +434,6 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         cleanup: current.input.cleanup !== false,
         cleanupPrepared: current.cleanupPrepared,
         partialText: current.input.readsActivity !== false,
-        ...dictationPreview(current.input.persistentDraft),
       };
     };
     // Once this editor shows another draft, its environment and cleanup must not see this one.
@@ -463,7 +461,6 @@ export function useEnvironmentSpeechInput(input: HookInput) {
           }
         : null,
       label: latestRef.current.input.label ?? null,
-      storedDictation: persistent?.attachStoredAudio && persistent.readStoredText,
       persistent: persistent !== null,
       open: persistent?.open ?? null,
       waitForSubmission: latestRef.current.input.waitForSubmission,
@@ -792,7 +789,6 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       typeof navigator !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia) &&
       typeof AudioWorkletNode !== "undefined",
-    ...dictationControls(session, createTarget, input, rawAudio),
     status: currentStatus,
     transcriptionEnvironmentId: destination.environmentId,
     transcriptionEnvironmentLabel: destination.label,

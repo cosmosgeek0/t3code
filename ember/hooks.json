@@ -12,31 +12,6 @@
       "feature": "Pass the selected text to the reference picker"
     },
     {
-      "file": "apps/web/src/speech/browserVoiceInput.ts",
-      "lines": 3,
-      "feature": "Transcribe at pauses for destinations without native streaming"
-    },
-    {
-      "file": "apps/web/src/speech/browserPcmCapture.ts",
-      "lines": 7,
-      "feature": "Save incoming dictation audio and recover without opening the microphone"
-    },
-    {
-      "file": "apps/web/src/speech/voiceInputSession.ts",
-      "lines": 9,
-      "feature": "Tie dictation recovery to its recording and the original audio permission"
-    },
-    {
-      "file": "apps/web/src/speech/useEnvironmentSpeechInput.ts",
-      "lines": 4,
-      "feature": "Connect recovery only to the original composer draft"
-    },
-    {
-      "file": "apps/web/src/composerDraftStore.ts",
-      "lines": 2,
-      "feature": "Flush a dictated draft before deleting its recovery audio"
-    },
-    {
       "file": "apps/web/src/components/chat/ThreadActivityBanners.tsx",
       "lines": 2,
       "feature": "Keep the goal's line to its state, tokens and time"
@@ -153,8 +128,8 @@
     },
     {
       "file": "apps/web/src/components/chat/ChatComposer.tsx",
-      "lines": 7,
-      "feature": "Replace the clip with Machine and Folder in the footer and collapsed mobile controls, and offer dictation recovery"
+      "lines": 5,
+      "feature": "Replace the clip with Machine and Folder in the footer and collapsed mobile controls"
     },
     {
       "file": "apps/web/src/components/chat/ThreadHandoffDialog.tsx",
