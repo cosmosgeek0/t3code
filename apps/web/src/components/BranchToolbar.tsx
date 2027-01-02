@@ -1,3 +1,4 @@
+import { draftMenus, stripIndicator } from "./chat/WorkFolderPicker";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
@@ -833,6 +834,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   const showEnvironmentIndicator = shouldShowEnvironmentIndicator({
     activeEnvironment: activeEnvironmentOption,
     canPickEnvironment: hasMultipleEnvironments,
+    ...stripIndicator(layout, draftId),
   });
   const [attachStrip, labelsOverflow] = useLabelsOverflow();
   const plainProjectBaseBranch = useWorktreeBaseBranch(activeProject ?? null);
@@ -922,6 +924,7 @@ export const BranchToolbar = memo(function BranchToolbar({
       data-compact={labelsOverflow ? "" : undefined}
       className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
     >
+      {draftMenus(draftId, activeProject, machineLocked)}
       {showGitControls ? (
         <div className="contents @xl/composer-surface:hidden">
           <RunContextSelector {...runContextProps} />

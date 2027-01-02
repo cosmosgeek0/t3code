@@ -3,7 +3,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
-import { FolderIcon, FolderPlusIcon, MonitorIcon, ClockIcon } from "lucide-react";
+import { FolderIcon, CheckIcon, MonitorIcon, ArrowUpIcon, FolderOpenIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
@@ -14,89 +14,122 @@ import { newProjectId } from "~/lib/utils";
 import { useProjects, waitForProject } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { readEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { Button } from "../ui/button";
-import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogPanel } from "../ui/dialog";
-import { Input } from "../ui/input";
+import "./headlineFolder.css";
+import { desktopLocalBackendId } from "~/connection/desktopLocal";
+import { readLocalApi } from "~/localApi";
+import { filesystemEnvironment, useFilesystemReadAccess } from "~/state/filesystem";
+import { useEnvironmentQuery } from "~/state/query";
+import {
+  ensureBrowseDirectoryPath,
+  findProjectByPath,
+  inferProjectTitleFromPath,
+} from "@t3tools/client-runtime/state/projects";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ComposerContextLabel } from "../ComposerContextLabel";
+import { ComposerControl } from "./ComposerControl";
 import { composerFloatingLayerProps } from "./composerEventScope";
-import { defaultFolder, validFolder, workFolders } from "./workFolder";
+import { workFolders } from "./workFolder";
+import { toastManager } from "../ui/toast";
 
-export function WorkFolderPicker({
-  initialMachine = null,
+export function stripIndicator(layout: string, draftId: DraftId | undefined) {
+  return layout === "composer" && draftId
+    ? { activeEnvironment: null, canPickEnvironment: false }
+    : {};
+}
+
+export function draftMenus(
+  draftId: DraftId | undefined,
+  project: EnvironmentProject,
+  locked: boolean,
+) {
+  return draftId ? (
+    <DraftMenus key={draftId} project={project} draftId={draftId} locked={locked} />
+  ) : null;
+}
+
+export function DraftMenus({
+  project,
   draftId,
-  onClose,
+  locked,
 }: {
-  initialMachine?: EnvironmentId | null;
-  draftId?: DraftId;
-  onClose: (picked: boolean) => void;
+  project: EnvironmentProject;
+  draftId: DraftId;
+  locked: boolean;
 }) {
   const gt = useGT();
-  const [machine, setMachine] = useState(initialMachine);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [edited, setEdited] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const pending = useRef(false);
   const { environments } = useEnvironments();
   const projects = useProjects();
   const start = useNewThreadHandler();
   const { openScratchProject, scratchWorkspaceRootFor } = useScratchProject();
   const create = useAtomCommand(projectEnvironment.create, { reportFailure: false });
-  const host = environments.find((e) => e.environmentId === machine);
-  const label = host?.label ?? gt`this machine`;
-  const allowed = useEnvironmentScope(machine, AuthOrchestrationOperateScope);
-  const ready = allowed && host?.connection.phase === "connected";
-  const config = host?.serverConfig;
-  const os = config?.environment.platform.os ?? "unknown";
-  const path = edited ?? defaultFolder(os, config?.homeDirectory, name);
-  const changeMachine = (id: EnvironmentId | null) => {
-    setMachine(id);
-    setName("");
-    setEdited(null);
-    setError("");
-    setCreating(false);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [browse, setBrowse] = useState<string | null>(null);
+  const id = project.environmentId;
+  const host = environments.find((e) => e.environmentId === id);
+  const local = host ? desktopLocalBackendId(host.entry.target) : null;
+  const machineName = host?.label ?? gt`Machine`;
+  const folderName = project.isScratch ? gt`No folder` : project.title;
+  const blocked = locked
+    ? gt`This workspace is locked or has a secret attached.`
+    : busy
+      ? gt`Opening folder…`
+      : null;
+  const setError = (title: string) => {
+    toastManager.add({ type: "error", title });
   };
-  const choose = async (target: EnvironmentProject | "new" | "scratch") => {
-    if (!machine || !ready || pending.current) return;
+  const choose = async (
+    machine: EnvironmentId,
+    target: EnvironmentProject | "scratch" | "native" | { path: string },
+  ) => {
+    if (pending.current || locked || !readEnvironmentScope(machine, AuthOrchestrationOperateScope))
+      return;
     pending.current = true;
     setBusy(true);
-    setError("");
     try {
-      let project: EnvironmentProject;
-      if (target === "new") {
-        if (!validFolder(os, name, path)) return;
-        const projectId = newProjectId();
-        const result = await create({
-          environmentId: machine,
-          input: {
-            projectId,
-            title: name.trim(),
-            workspaceRoot: path.trim(),
-            createWorkspaceRootIfMissing: true,
-            defaultModelSelection: null,
-          },
-        });
-        if (result._tag === "Failure") {
-          setError(
-            gt`Could not add this folder. Check the path and your permission to write there.`,
-          );
-          return;
-        }
-        project = await waitForProject(scopeProjectRef(machine, result.value.id), 3000).catch(
-          () => ({ ...result.value, environmentId: machine }),
+      let destination: EnvironmentProject;
+      if (target === "native" || (typeof target === "object" && "path" in target)) {
+        const path =
+          target === "native"
+            ? await readLocalApi()?.dialogs.pickFolder(
+                local ? { targetEnvironmentId: local } : undefined,
+              )
+            : target.path;
+        if (!path) return;
+        const existing = findProjectByPath(
+          projects.filter((p) => p.environmentId === machine),
+          path,
         );
+        if (existing) destination = existing;
+        else {
+          const result = await create({
+            environmentId: machine,
+            input: {
+              projectId: newProjectId(),
+              title: inferProjectTitleFromPath(path),
+              workspaceRoot: path,
+              createWorkspaceRootIfMissing: false,
+              defaultModelSelection: null,
+            },
+          });
+          if (result._tag === "Failure") {
+            setError(gt`Could not add this folder.`);
+            return;
+          }
+          destination = await waitForProject(scopeProjectRef(machine, result.value.id), 3000).catch(
+            () => ({ ...result.value, environmentId: machine }),
+          );
+        }
       } else if (target === "scratch") {
         const scratch = await openScratchProject(machine);
-        if (!scratch) {
-          setError(gt`Could not open a temporary folder here.`);
-          return;
-        }
-        project = scratch;
-      } else project = target;
+        if (!scratch) return;
+        destination = scratch;
+      } else destination = target;
       if (
-        project.environmentId !== machine ||
+        destination.environmentId !== machine ||
         !readEnvironmentScope(machine, AuthOrchestrationOperateScope)
       ) {
         setError(gt`Reconnect to this machine and try again.`);
@@ -109,7 +142,7 @@ export function WorkFolderPicker({
         return;
       }
       if (draftId && draftHasUnsentWork(draftId)) {
-        if (!moveDraftToProject(draftId, project)) {
+        if (!moveDraftToProject(draftId, destination)) {
           setError(gt`This draft cannot move. Check for attached secrets.`);
           return;
         }
@@ -118,7 +151,7 @@ export function WorkFolderPicker({
           loadBalancedEnvironmentId: null,
         });
       } else {
-        const opened = await start(scopeProjectRef(machine, project.id), {
+        const opened = await start(scopeProjectRef(machine, destination.id), {
           environmentSelection: "manual",
           ...(session?.group ? { group: session.group } : {}),
         });
@@ -129,7 +162,6 @@ export function WorkFolderPicker({
         if (session)
           store.setDraftThreadContext(opened.draftId, { runtimeMode: session.runtimeMode });
       }
-      onClose(true);
     } catch {
       setError(gt`Could not open this folder. Check the connection and try again.`);
     } finally {
@@ -137,144 +169,163 @@ export function WorkFolderPicker({
       setBusy(false);
     }
   };
-  const row = "flex w-full items-center justify-start text-left";
+  const machineLabel = gt`Machine · ${{ machineName }}`;
+  const folderLabel = gt`Folder · ${{ folderName }}`;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending.current) onClose(false);
-      }}
-    >
-      <DialogPopup {...composerFloatingLayerProps} className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {machine === null
-              ? gt`Choose a machine`
-              : creating
-                ? gt`New folder on ${{ label }}`
-                : gt`Choose a folder on ${{ label }}`}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
-          {machine === null ? (
-            environments.map((e) => {
-              const available =
-                e.connection.phase === "connected" &&
-                readEnvironmentScope(e.environmentId, AuthOrchestrationOperateScope);
-              return (
-                <Button
-                  key={e.environmentId}
-                  variant="ghost"
-                  className={row}
-                  disabled={!available}
-                  onClick={() => changeMachine(e.environmentId)}
-                >
-                  <MonitorIcon />
-                  {e.label}
-                  {!available && gt` (unavailable)`}
-                </Button>
-              );
-            })
-          ) : (
+    <>
+      <Menu>
+        <SharedTooltipTrigger
+          render={
+            <MenuTrigger
+              disabled={!!blocked}
+              render={
+                <ComposerControl
+                  size="xs"
+                  data-composer-context-control
+                  aria-label={machineLabel}
+                />
+              }
+            />
+          }
+          label={blocked ?? machineLabel}
+        >
+          <MonitorIcon aria-hidden className="size-3" />
+          <ComposerContextLabel>{machineName}</ComposerContextLabel>
+        </SharedTooltipTrigger>
+        <MenuPopup align="start" {...composerFloatingLayerProps}>
+          {environments.map((e) => (
+            <MenuItem
+              key={e.environmentId}
+              disabled={
+                e.connection.phase !== "connected" ||
+                !readEnvironmentScope(e.environmentId, AuthOrchestrationOperateScope)
+              }
+              onClick={() => {
+                if (e.environmentId === id) void choose(id, project);
+                else void choose(e.environmentId, "scratch");
+              }}
+            >
+              {e.environmentId === id ? <CheckIcon /> : <MonitorIcon />}
+              {e.label}
+            </MenuItem>
+          ))}
+        </MenuPopup>
+      </Menu>
+      <Menu
+        onOpenChange={(open) => {
+          if (!open) setBrowse(null);
+        }}
+      >
+        <SharedTooltipTrigger
+          render={
+            <MenuTrigger
+              disabled={!!blocked}
+              render={
+                <ComposerControl
+                  size="xs"
+                  data-work-folder
+                  data-composer-context-control
+                  aria-label={folderLabel}
+                />
+              }
+            />
+          }
+          label={blocked ?? folderLabel}
+        >
+          <FolderIcon aria-hidden className="size-3" />
+          <ComposerContextLabel>{folderName}</ComposerContextLabel>
+        </SharedTooltipTrigger>
+        <MenuPopup align="start" {...composerFloatingLayerProps}>
+          {browse === null ? (
             <>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="justify-self-start"
-                disabled={busy}
+              {workFolders(projects, id).map((p) => (
+                <MenuItem key={p.id} onClick={() => void choose(id, p)}>
+                  {p.id === project.id ? <CheckIcon /> : <FolderIcon />}
+                  {p.title}
+                </MenuItem>
+              ))}
+              <MenuItem
+                closeOnClick={local !== null}
                 onClick={() => {
-                  if (creating) {
-                    setCreating(false);
-                    setError("");
-                  } else changeMachine(null);
+                  if (local !== null) void choose(id, "native");
+                  else setBrowse(host?.serverConfig?.homeDirectory ?? "~/");
                 }}
               >
-                {creating ? gt`Back to folders` : gt`Change machine`}
-              </Button>
-              {!ready ? (
-                <p>
-                  <T>Reconnect to this machine to choose a folder.</T>
-                </p>
-              ) : creating ? (
-                <form
-                  className="grid gap-3"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void choose("new");
-                  }}
-                >
-                  <label className="grid gap-1 text-sm">
-                    <T>Folder name</T>
-                    <Input value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-                  </label>
-                  <label className="grid gap-1 text-sm">
-                    <T>Full path</T>
-                    <Input
-                      dir="ltr"
-                      value={path}
-                      disabled={busy}
-                      onChange={(e) => setEdited(e.target.value)}
-                    />
-                  </label>
-                  <p className="text-xs text-muted-foreground">
-                    <T>If the folder already exists, this chat will use it.</T>
-                  </p>
-                  <Button type="submit" disabled={busy || !validFolder(os, name, path)}>
-                    <T>Create and use folder</T>
-                  </Button>
-                </form>
-              ) : (
-                <>
-                  <Button
-                    variant="ghost"
-                    className={row}
-                    disabled={busy}
-                    onClick={() => setCreating(true)}
-                  >
-                    <FolderPlusIcon />
-                    <T>New folder…</T>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className={row}
-                    disabled={busy || !scratchWorkspaceRootFor(machine)}
-                    onClick={() => void choose("scratch")}
-                  >
-                    <ClockIcon />
-                    <T>No folder (temporary)</T>
-                  </Button>
-                  {workFolders(projects, machine).map((project) => (
-                    <Button
-                      key={project.id}
-                      variant="ghost"
-                      className={row}
-                      disabled={busy}
-                      onClick={() => void choose(project)}
-                    >
-                      <FolderIcon />
-                      <span className="shrink-0">{project.title}</span>
-                      <span className="min-w-0 truncate text-xs text-muted-foreground">
-                        {project.workspaceRoot}
-                      </span>
-                    </Button>
-                  ))}
-                </>
-              )}
+                <FolderOpenIcon />
+                <T>Open a folder…</T>
+              </MenuItem>
+              <MenuItem
+                disabled={!scratchWorkspaceRootFor(id)}
+                onClick={() => void choose(id, "scratch")}
+              >
+                {project.isScratch ? <CheckIcon /> : <FolderIcon />}
+                <T>No folder</T>
+              </MenuItem>
             </>
+          ) : (
+            <Browse
+              key={browse}
+              machine={id}
+              path={browse}
+              go={setBrowse}
+              select={(path) => void choose(id, { path })}
+            />
           )}
-          {busy && (
-            <p role="status">
-              <T>Opening folder…</T>
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
+        </MenuPopup>
+      </Menu>
+    </>
+  );
+}
+
+function Browse({
+  machine,
+  path,
+  go,
+  select,
+}: {
+  machine: EnvironmentId;
+  path: string;
+  go: (path: string | null) => void;
+  select: (path: string) => void;
+}) {
+  const gt = useGT();
+  const access = useFilesystemReadAccess(machine);
+  const query = useEnvironmentQuery(
+    access.canReadFiles
+      ? filesystemEnvironment.browse({
+          environmentId: machine,
+          input: { partialPath: ensureBrowseDirectoryPath(path) },
+        })
+      : null,
+  );
+  const here = query.data?.parentPath;
+  const up = here?.replace(/[^\\/]+[\\/]*$/, "");
+  return (
+    <>
+      <MenuItem closeOnClick={false} onClick={() => go(null)}>
+        <FolderIcon />
+        <T>Back to projects</T>
+      </MenuItem>
+      {here && up && up !== here ? (
+        <MenuItem closeOnClick={false} onClick={() => go(up)}>
+          <ArrowUpIcon />
+          <T>Up one folder</T>
+        </MenuItem>
+      ) : null}
+      {here ? (
+        <MenuItem onClick={() => select(here)}>
+          <CheckIcon />
+          {gt`Open ${{ here }}`}
+        </MenuItem>
+      ) : (
+        <MenuItem disabled>{access.error ?? query.error ?? gt`Loading folders…`}</MenuItem>
+      )}
+      {query.data?.entries.map((e) => (
+        <MenuItem key={e.fullPath} closeOnClick={false} onClick={() => go(e.fullPath)}>
+          <FolderIcon />
+          {e.name}
+        </MenuItem>
+      ))}
+    </>
   );
 }

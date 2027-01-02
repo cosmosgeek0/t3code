@@ -3,13 +3,18 @@
   "hooks": [
     {
       "file": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
-      "lines": 5,
-      "feature": "Take Home to the start screen and show the machine and folder picker for New thread"
+      "lines": 4,
+      "feature": "Take Home and New thread to the start screen"
+    },
+    {
+      "file": "apps/web/src/components/BranchToolbar.tsx",
+      "lines": 3,
+      "feature": "Place draft machine and folder menus beside the existing permissions control"
     },
     {
       "file": "apps/web/src/commandPaletteBus.ts",
       "lines": 2,
-      "feature": "Offer New thread in to the sidebar picker when mounted"
+      "feature": "Route New thread to the start screen when the sidebar is mounted"
     },
     {
       "file": "apps/web/src/appInit.tsx",
@@ -73,7 +78,7 @@
     },
     {
       "file": "apps/web/src/components/ChatView.tsx",
-      "lines": 4,
+      "lines": 5,
       "feature": "Pass the draft, project and thread state to the work controls"
     },
     {

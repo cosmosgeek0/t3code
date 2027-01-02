@@ -539,7 +539,7 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
-  machineChoice?: MachineChoice;
+  machineChoice?: MachineChoice | undefined;
   /** Shown as a side chat or workflow thread in another thread's panel. */
   embedded: boolean;
   /** Runs on each edit of the message, but not of an answer to a question. */

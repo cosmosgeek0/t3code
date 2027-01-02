@@ -1,0 +1,4 @@
+/* The paragraph immediately after the draft question holds the old project shortcut. */
+[data-chat-composer-stack]:has([data-work-folder]) > div > div > div > h1 + p {
+  display: none;
+}

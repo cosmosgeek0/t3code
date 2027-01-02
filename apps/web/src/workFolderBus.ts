@@ -1,4 +1,4 @@
-// The sidebar owns the machine-first dialog. Without a mounted sidebar the
+// The sidebar owns the start screen shortcut. Without a mounted sidebar the
 // command palette can still handle its own New thread in… request.
 let show: (() => void) | undefined;
 

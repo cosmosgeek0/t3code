@@ -13,7 +13,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { FolderIcon, MonitorIcon } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import type { ComponentProps } from "react";
 import type { DraftId } from "~/composerDraftStore";
 import {
   RuntimeModeLimitsTargetContext,
@@ -25,7 +25,7 @@ import { canMoveThreadWorkspaceAtom, openThreadWorkspaceDialog } from "~/state/t
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerControl } from "./ComposerControl";
 import { ComposerFooterModeControls } from "./ComposerFooterControls";
-import { WorkFolderPicker } from "./WorkFolderPicker";
+import { DraftMenus } from "./WorkFolderPicker";
 import { moveAction } from "./machineChoice";
 
 export interface MachineChoice {
@@ -92,7 +92,7 @@ function WorkControls({
   children: React.ReactNode;
 }) {
   const gt = useGT();
-  const [picker, setPicker] = useState<"machine" | "folder" | null>(null);
+
   const { environments } = useEnvironments();
   const current = environments.find((e) => e.environmentId === thread.environmentId);
   const allowed = useAtomValue(canMoveThreadsAtom(thread.environmentId));
@@ -129,10 +129,17 @@ function WorkControls({
     project?.environmentId !== thread.environmentId
       ? gt`Folder`
       : project.isScratch
-        ? gt`Temporary`
+        ? gt`No folder`
         : project.title;
   const machineLabel = gt`Machine · ${{ machine }}`;
   const folderLabel = gt`Folder · ${{ folder }}`;
+  if (draftId && project)
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <DraftMenus project={project} draftId={draftId} locked={!!reason} />
+        {children}
+      </div>
+    );
   const change = moveAction(thread, machineReason, openThreadHandoffDialog);
   return (
     <div className="@container flex min-w-0 items-center gap-1 px-2 pb-1 text-muted-foreground">
@@ -145,7 +152,7 @@ function WorkControls({
           aria-label={machineLabel}
           aria-description={machineReason ?? undefined}
           disabled={!!machineReason}
-          onClick={draftId ? () => setPicker("machine") : change}
+          onClick={change}
         >
           <MonitorIcon />
           <span className="hidden max-w-24 truncate @[25rem]:inline">{machine}</span>
@@ -160,22 +167,13 @@ function WorkControls({
           aria-label={folderLabel}
           aria-description={folderReason ?? undefined}
           disabled={!!folderReason}
-          onClick={() =>
-            draftId ? setPicker("folder") : openThreadWorkspaceDialog(thread, "project")
-          }
+          onClick={() => openThreadWorkspaceDialog(thread, "project")}
         >
           <FolderIcon />
           <span className="hidden max-w-32 truncate @[25rem]:inline">{folder}</span>
         </ComposerControl>
       </SharedTooltipTrigger>
       <div className="flex @max-[25rem]:[&_[data-composer-control-label]]:sr-only">{children}</div>
-      {picker && draftId && !reason && (
-        <WorkFolderPicker
-          draftId={draftId}
-          initialMachine={picker === "folder" ? thread.environmentId : null}
-          onClose={() => setPicker(null)}
-        />
-      )}
     </div>
   );
 }
