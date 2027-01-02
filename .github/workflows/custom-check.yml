@@ -55,6 +55,12 @@ jobs:
       - name: Format, lint and type check the interface
         run: vp exec effect-tsgo vp check --no-error-on-unmatched-pattern apps/web
 
+      - name: Show formatting differences on failure
+        if: failure()
+        run: |
+          vp fmt apps/web/src/components/chat/{ComposerActivityPill*,ComposerGoal*,Refurnish*,ChatComposer.tsx,ComposerBanner.tsx} apps/web/src/components/ChatView.tsx
+          git diff -- apps/web/src/components
+
   test:
     name: Tests and touch points
     runs-on: ubuntu-latest
@@ -92,6 +98,9 @@ jobs:
         run: >-
           vp test run
           src/agentPanel.logic.test.ts
+          src/components/chat/ComposerActivityPill.browser.test.tsx
+          src/components/chat/ComposerGoal.browser.test.tsx
+          src/components/chat/RefurnishRequests.browser.test.tsx
           src/components/chat/ThreadNotes.browser.test.tsx
           src/components/chat/machineChoice.test.ts
           src/components/chat/machineLoad.logic.test.ts

@@ -39,7 +39,7 @@
     {
       "file": "apps/web/src/components/chat/ThreadActivityBanners.tsx",
       "lines": 2,
-      "feature": "Keep the goal's line to its state, tokens and time"
+      "feature": "Pass the full goal to the composer and keep the timeline fallback."
     },
     {
       "file": "apps/web/src/components/chat/ThreadDetailsPanel.tsx",
@@ -148,18 +148,23 @@
     },
     {
       "file": "apps/web/src/components/ChatView.tsx",
-      "lines": 5,
-      "feature": "Pass the draft, project and thread state to the work controls"
+      "lines": 56,
+      "feature": "Connect composer activity, goals and requests alongside the existing work controls."
     },
     {
       "file": "apps/web/src/components/chat/ChatComposer.tsx",
-      "lines": 7,
-      "feature": "Replace the clip with Machine and Folder in the footer and collapsed mobile controls, and offer dictation recovery"
+      "lines": 29,
+      "feature": "Pass approvals and questions to the floating card. Keep work controls and dictation recovery."
     },
     {
       "file": "apps/web/src/components/chat/ThreadHandoffDialog.tsx",
       "lines": 2,
       "feature": "Explain why connected machines without a link cannot take a thread"
+    },
+    {
+      "file": "apps/web/src/components/chat/ComposerBanner.tsx",
+      "lines": 2,
+      "feature": "Omit the question drawer replaced by the popup."
     }
   ],
   "carried": [
