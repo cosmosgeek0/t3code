@@ -98,7 +98,7 @@
     },
     {
       "file": "apps/web/src/components/Sidebar.tsx",
-      "lines": 6,
+      "lines": 7,
       "feature": "Open subagents beside the current thread and offer local Trash choices"
     },
     {

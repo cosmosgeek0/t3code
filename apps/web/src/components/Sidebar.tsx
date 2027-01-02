@@ -122,10 +122,10 @@ import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { closeMobileSidebar } from "../mobileSidebar";
-import { threadFileDialog } from "./chat/ThreadFileDialog";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
+import { threadFileDialog } from "./chat/ThreadFileDialog";
 import {
   pickableProjectGroups,
   projectDisplayNamesByKey,
@@ -3895,7 +3895,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             const result = await deleteThread(threadRef, {
               beforeNavigate: closeMobileSidebar,
             });
-            await files.finish(result);
             if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(
@@ -3905,8 +3904,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
                 }),
               );
+              await files.finish(result);
               return;
             }
+            await files.finish(result);
             return;
           }
           default:

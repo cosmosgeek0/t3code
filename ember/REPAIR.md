@@ -95,7 +95,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/sidebar/SidebarThreadHeader.tsx`       | 4 | Home and New thread return to the start screen. |
 | `components/BranchToolbar.tsx` | 3 | Keep workspace controls and omit the duplicate machine and empty strip. |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
-| `components/Sidebar.tsx` | 6 | Open subagents beside the current thread and add file choices to single-thread deletion. |
+| `components/Sidebar.tsx` | 7 | Open subagents beside the current thread and add file choices to single-thread deletion. |
 | `hooks/useThreadActionMenu.ts` | 4 | Pass the thread action menu confirmation and result through the file choices. |
 | `hooks/useThreadActions.ts` | 4 | Use those choices when deleting an archived thread. |
 | `components/chat/SideThreadPane.tsx` | 4 | Use those choices when deleting a side chat. |
