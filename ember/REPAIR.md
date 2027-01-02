@@ -12,6 +12,15 @@ The goal: the updater on this Mac says `Staged: VERSION`. Then the user can upda
 matching interface is put in place by itself. Until then the user stays on the T3 and the
 interface they have, and nothing is broken. So there is no hurry and no reason to cut corners.
 
+## Leave the running window alone
+
+Never swap the live folder for a build of the T3 version already running. A reload loses
+dictation and cuts off Read Aloud. The interface runs `check` to stage a fix in `.refresh`
+and shows **Load now**. Only the user clicks it. Never run `load`, `rollback`, `apply`,
+the default update or `refetch` yourself. Older updaters still reload on `refetch`.
+Leave `.staged` for the next official T3 version. Only a change of T3 version calls for
+automatic installation.
+
 ## Rules that are never broken
 
 1. **The GitHub sign-in** is in

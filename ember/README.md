@@ -20,6 +20,7 @@ To repair a build that does not fit a new T3, read `REPAIR.md`.
 | `t3-interface/ember/ember_helper.py`        | The helper that fetches ChatGPT's speech.                                              |
 | `t3-interface/ember/README.md`, `REPAIR.md` | This file and the repair guide.                                                        |
 | `t3-interface.staged/`                      | A fetched and checked build waiting for its T3. Only there while one waits.            |
+| `t3-interface.refresh/`                     | A checked build for the running T3, waiting for the user to choose Load now.             |
 | `t3-interface.previous/`                    | The interface that was in place before the last change, for going back.                |
 | `t3-interface.updating`                     | Held while the updater runs.                                                           |
 | `t3-interface.repairs.json`                 | Which versions a repair agent was started for, and what came of it.                    |
@@ -42,6 +43,20 @@ helper). Neither is ever printed, stored or sent anywhere but GitHub's API and C
 - Our code is in `ember/` and in files of our own under `apps/web/src`. The only lines of ours
   inside official files are listed in `ember/hooks.json`, with the fixes to official code that
   are carried here. `python3 -I ember/hooks.py check` fails when that list is not the truth.
+
+## When only the interface changes
+
+**Never swap the live folder for another build of the same T3 version.** A reload discards
+voice recordings and interrupts Read Aloud. Only the user chooses **Load now**. Agents must
+never run `load`, swap folders by hand, or reload the window. Older copies of this updater
+reload on `refetch`, so leave checks to the interface.
+
+On opening and about every half hour, the interface runs `check` when the T3 updater is free.
+It checks published builds and keeps a newer one in `.refresh`. The same commit is never
+offered. If the next T3 also has an update, its notice comes first and its `.staged` build
+stays put. The sidebar says **A newer interface is ready** and warns that loading reloads
+the window. Load now waits for voice input and Read Aloud in that window to finish. It
+always takes a click, even after audio stops or the app restarts.
 
 ## How an update flows
 
@@ -82,9 +97,9 @@ An update is only installed when someone asks for it.
 
 ```sh
 U=~/.agents/t3-interface/ember/interface_update.py
-/usr/bin/python3 -I $U status      # what is in place, staged and kept, and the last word
-/usr/bin/python3 -I $U             # fetch the build for the installed T3 and put it in place
-/usr/bin/python3 -I $U refetch     # the same, even when the version already matches
+/usr/bin/python3 -I $U status      # what is in place, staged for T3, waiting for Load now and kept
+/usr/bin/python3 -I $U             # match a changed T3 version only
+/usr/bin/python3 -I $U check       # only look for and stage a same-version build
 /usr/bin/python3 -I $U rollback    # put the interface from before back (again: forward)
 ```
 
@@ -95,7 +110,7 @@ fetch the matching build again, so to stay on the old one for a while, also do t
 **Switching everything off.** In T3's menu bar choose View > Restore Bundled Frontend. T3 then
 shows its own interface and nothing of ours runs any more: the helper and the updater are only
 ever started by our interface. That is also the way out if the interface itself is broken; the
-menu bar does not depend on it. To remove every trace, delete the five `t3-interface*` entries
+menu bar does not depend on it. To remove every trace, delete the `t3-interface*` entries
 in `~/.agents/`. To stop GitHub's side, disable the three workflows named above.
 
 **Switching one feature off** in builds while the rest keeps updating: `ember/off.json`, as

@@ -2,10 +2,13 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleCheckIcon, RefreshCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { APP_VERSION } from "../../branding";
-import { interfaceStatus } from "../../interfaceStatus";
+import { loadInterface } from "../../interfaceUpdate";
+import { readAloudController } from "../../speech/readAloud";
+import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
+import { interfaceStatus, type InterfaceStatus } from "../../interfaceStatus";
 import {
   interfaceNoticeCopy,
   interfaceUpdatedCopy,
@@ -32,8 +35,23 @@ const ICON_TONES = {
  * the matching interface is being prepared, is ready, or does not fit, and what is being done.
  * It stays for as long as it is true. Only the word that an update happened can be dismissed.
  */
-export function InterfaceUpdateNotice() {
+const controls = {
+  voiceActive: () => hasActiveVoiceInputMatching(() => true),
+  reading: (): string => readAloudController.getSnapshot().status,
+  load: loadInterface,
+};
+
+export function InterfaceUpdateNotice({ actions = controls }: { actions?: typeof controls }) {
   const status = useSyncExternalStore(interfaceStatus.subscribe, interfaceStatus.get);
+  return (
+    <>
+      <UpdateDetails status={status} />
+      {status.refresh ? <RefreshNotice actions={actions} /> : null}
+    </>
+  );
+}
+
+function UpdateDetails({ status }: { status: InterfaceStatus }) {
   const environmentId = usePrimaryEnvironmentId();
   const navigate = useNavigate();
   const { notice, updated, without } = status;
@@ -83,6 +101,59 @@ export function InterfaceUpdateNotice() {
           </InlineButton>
         </AlertAction>
       ) : null}
+    </Alert>
+  );
+}
+
+// Voice sessions can move between chats. Query the whole registry while the offer is visible.
+const VOICE = "Wait for voice input to finish.";
+const READING = "Stop Read Aloud first.";
+
+function followAudio(changed: () => void) {
+  const unsubscribe = readAloudController.subscribe(changed);
+  const timer = window.setInterval(changed, 250);
+  return () => {
+    unsubscribe();
+    window.clearInterval(timer);
+  };
+}
+
+const READY = "A newer interface is ready";
+const RELOAD = "Loading it will reload this window.";
+const LOAD = "Load now";
+const RETRY = "Could not load the interface. Try again.";
+
+function RefreshNotice({ actions }: { actions: typeof controls }) {
+  const blockedReason = () => {
+    if (actions.voiceActive()) return VOICE;
+    const status = actions.reading();
+    return status === "playing" || status === "loading" || status === "paused" ? READING : null;
+  };
+  const reason = useSyncExternalStore(followAudio, blockedReason);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const load = async () => {
+    if (loading || blockedReason()) return;
+    setLoading(true);
+    setFailed(false);
+    // A busy updater can decline the request. Only another click may try again.
+    if (await actions.load().catch(() => false)) {
+      await new Promise((resolve) => window.setTimeout(resolve, 10_000));
+    }
+    setFailed(true);
+    setLoading(false);
+  };
+  return (
+    <Alert variant="sidebar" controlAlignment="first-line">
+      <CircleCheckIcon className={ICON_TONES.good} />
+      <AlertTitle>{READY}</AlertTitle>
+      <AlertDescription>
+        <div>{RELOAD}</div>
+        {reason ?? (failed ? RETRY : null)}{" "}
+        <InlineButton disabled={loading || reason !== null} onClick={() => void load()}>
+          {LOAD}
+        </InlineButton>
+      </AlertDescription>
     </Alert>
   );
 }

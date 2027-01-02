@@ -14,8 +14,8 @@ another version is waiting, and again when it finds itself in a T3 it was not bu
   interface_update.py prepare    fetch and check it, and leave it staged beside the folder
   interface_update.py apply      put the staged build in place
   interface_update.py rollback   put the folder kept from before back
-  interface_update.py refetch    fetch the newest build for the installed T3 again and put it in
-                                 place, though the version is the same: after a fix to our code
+  interface_update.py refetch    check for a newer build and leave it in .refresh (also: check)
+  interface_update.py load       only for the user's Load now button
   interface_update.py status     say what is in place, staged and kept
 
 The interface folder is ~/.agents/t3-interface. Beside it lie .staged (a checked build waiting),
@@ -135,6 +135,7 @@ class Settings:
             if get(name)
         }
         self.told = None
+        self.refresh = self.folder + ".refresh"
         self.staged = self.folder + ".staged"
         self.previous = self.folder + ".previous"
         self.lock = self.folder + ".updating"
@@ -180,6 +181,24 @@ def built_from(folder):
     except (OSError, ValueError, AttributeError):
         return None
     return commit if isinstance(commit, str) and commit else None
+
+
+def built_at(folder):
+    """The workflow writes UTC timestamps in the same sortable format for every build."""
+    try:
+        with open(os.path.join(folder, "build.json"), encoding="utf-8") as handle:
+            stamp = json.load(handle).get("built")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return stamp if isinstance(stamp, str) else None
+
+
+def newer_than(candidate, existing):
+    commit = built_from(candidate)
+    if not commit or commit == built_from(existing):
+        return False
+    before, after = built_at(existing), built_at(candidate)
+    return not before or not after or after > before
 
 
 def installed_version():
@@ -609,14 +628,14 @@ def repair(settings, version, unfit):
     return follow_repair(settings, version, record)
 
 
-def prepare(settings, version, again=False):
+def prepare(settings, version):
     """Leaves a checked build for `version` staged beside the folder. True when one is needed."""
-    if not again and built_for(settings.folder) == version:
+    if built_for(settings.folder) == version:
         report(settings, version, "current", f"The interface already matches T3 Code {version}.")
         return False
     staged = built_for(settings.staged) == version and os.path.isfile(os.path.join(settings.staged, "index.html"))
     artifact = None
-    if not again and staged:
+    if staged:
         # What waits may have been built before a fix or a repair reached the branch. A newer
         # build replaces it; when GitHub cannot be asked, what waits is still good.
         try:
@@ -640,18 +659,49 @@ def prepare(settings, version, again=False):
             except Unfit as unfit:
                 artifact = repair(settings, version, unfit)
     report(settings, version, "working", f"Fetching the interface built for T3 Code {version}.")
+    stage(settings, version, artifact, settings.staged)
+    ready(settings, version)
+    return True
+
+
+def refetch(settings, version):
+    """Look only for published builds. Never start a build or a repair in the background."""
+    if built_for(settings.folder) != version:
+        raise Failure("The interface does not match the running T3.")
+    current = built_from(settings.folder)
+    if built_for(settings.refresh) != version or not newer_than(settings.refresh, settings.folder):
+        shutil.rmtree(settings.refresh, ignore_errors=True)
+    artifact = find_build(settings, version)
+    if not artifact:
+        return
+    commit = artifact["workflow_run"].get("head_sha")
+    if commit and commit == current:
+        shutil.rmtree(settings.refresh, ignore_errors=True)
+    elif commit and (commit != built_from(settings.refresh) or
+                     not os.path.isfile(os.path.join(settings.refresh, "index.html"))):
+        stage(settings, version, artifact, settings.refresh)
+
+
+def stage(settings, version, artifact, destination):
     fetching = f"{settings.folder}.fetching-{os.getpid()}"
     shutil.rmtree(fetching, ignore_errors=True)
     os.makedirs(os.path.join(fetching, "unpacked"))
     try:
         download(settings, artifact, os.path.join(fetching, "build.zip"))
         unpack(os.path.join(fetching, "build.zip"), version, os.path.join(fetching, "unpacked"))
-        shutil.rmtree(settings.staged, ignore_errors=True)
-        os.rename(os.path.join(fetching, "unpacked"), settings.staged)
+        folder = os.path.join(fetching, "unpacked")
+        if destination == settings.refresh:
+            commit = built_from(folder)
+            if not commit or commit != artifact["workflow_run"].get("head_sha"):
+                raise Failure("The downloaded build does not identify the expected commit.")
+            if not newer_than(folder, settings.folder) or not newer_than(folder, destination):
+                return
+        if os.path.exists(destination):
+            swap(folder, destination)
+        else:
+            os.rename(folder, destination)
     finally:
         shutil.rmtree(fetching, ignore_errors=True)
-    ready(settings, version)
-    return True
 
 
 def ready(settings, version):
@@ -672,13 +722,10 @@ def apply(settings, wanted=None):
         raise Failure("No checked build is waiting to be put in place.")
     if wanted and wanted != version:
         raise Failure(f"The build that is waiting is for T3 Code {version}, not {wanted}.")
-    swap(settings.staged, settings.folder)
-    # What was in place is now under the staged name; it becomes the folder kept from before.
-    old = f"{settings.previous}.old-{os.getpid()}"
-    if os.path.lexists(settings.previous):
-        os.rename(settings.previous, old)
-    os.rename(settings.staged, settings.previous)
-    shutil.rmtree(old, ignore_errors=True)
+    if version == built_for(settings.folder):
+        raise Failure("Only Load now can replace a matching interface.")
+    replace(settings, settings.staged)
+    shutil.rmtree(settings.refresh, ignore_errors=True)
     off = built_without(settings.folder)
     report(
         settings,
@@ -689,16 +736,44 @@ def apply(settings, wanted=None):
     )
 
 
+def load(settings, version):
+    if (built_for(settings.folder) != version or built_for(settings.refresh) != version
+            or not newer_than(settings.refresh, settings.folder)
+            or not os.path.isfile(os.path.join(settings.refresh, "index.html"))):
+        raise Failure("No newer interface is waiting for this T3.")
+    # The next T3 update may already be ready. Keep its notice and original timestamp.
+    notice = os.path.join(settings.folder, STATUS)
+    if os.path.isfile(notice):
+        shutil.copyfile(notice, os.path.join(settings.refresh, STATUS))
+    replace(settings, settings.refresh)
+
+
+def replace(settings, source):
+    swap(source, settings.folder)
+    # What was in place is now under the staged name; it becomes the folder kept from before.
+    old = f"{settings.previous}.old-{os.getpid()}"
+    if os.path.lexists(settings.previous):
+        os.rename(settings.previous, old)
+    os.rename(source, settings.previous)
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def rollback(settings):
     if not os.path.isfile(os.path.join(settings.previous, "index.html")):
         raise Failure("No folder from before is kept to go back to.")
     swap(settings.previous, settings.folder)
+    shutil.rmtree(settings.refresh, ignore_errors=True)
     version = built_for(settings.folder)
     report(settings, version, "applied", f"The interface from before is back in place ({version or 'no version named'}).")
 
 
 def status(settings):
-    for label, folder in (("In place", settings.folder), ("Staged", settings.staged), ("Kept from before", settings.previous)):
+    for label, folder in (
+        ("In place", settings.folder),
+        ("Staged", settings.staged),
+        ("Refresh", settings.refresh),
+        ("Kept from before", settings.previous),
+    ):
         here = os.path.isfile(os.path.join(folder, "index.html"))
         say(f"{label}: {built_for(folder) or 'no version named' if here else 'nothing'}")
     try:
@@ -731,8 +806,8 @@ def main(arguments, environment):
     if mode == "status":
         status(settings)
         return 0
-    if mode not in ("update", "prepare", "apply", "rollback", "refetch"):
-        say("Use one of: update (the default), prepare, apply, rollback, refetch, status.")
+    if mode not in ("update", "prepare", "apply", "rollback", "refetch", "check", "load"):
+        say("Use one of: update (the default), prepare, apply, rollback, refetch, check, load, status.")
         return 2
     try:
         if not os.path.isfile(os.path.join(settings.folder, "index.html")):
@@ -742,11 +817,15 @@ def main(arguments, environment):
         say(str(failure))
         return 1
     try:
-        if mode in ("update", "prepare", "refetch"):
+        if mode in ("update", "prepare", "refetch", "check", "load"):
             version = version or installed_version()
             if not VERSION.fullmatch(version):
                 raise Failure("That is not a T3 Code version.")
-            if prepare(settings, version, again=mode == "refetch") and mode != "prepare":
+            if mode in ("check", "refetch"):
+                refetch(settings, version)
+            elif mode == "load":
+                load(settings, version)
+            elif prepare(settings, version) and mode == "update":
                 apply(settings, version)
         elif mode == "apply":
             apply(settings, version or None)
@@ -760,6 +839,9 @@ def main(arguments, environment):
         report(settings, version, "repair-failed", f"The interface was left as it is. {failed}", thread=failed.thread)
         return 1
     except Failure as failure:
+        if mode in ("check", "refetch", "load"):
+            say(str(failure))
+            return 1
         report(settings, version or built_for(settings.staged), "failed", f"The interface was left as it is. {failure}")
         return 1
     finally:
