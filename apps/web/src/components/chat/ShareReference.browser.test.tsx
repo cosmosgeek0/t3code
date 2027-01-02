@@ -5,6 +5,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
 import { render } from "../../../test/render";
 import { ToastProvider } from "../ui/toast";
+import { shareBranches, shareChat } from "./shareReferenceTree";
 import { ReferenceDialog, replyText, referenceSelection } from "./ShareReferencePanel";
 import { referenceFile, referenceDestination, SHARE_LIMIT } from "./shareReference";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -33,7 +34,7 @@ const remote = { ...shell("d", "Remote"), environmentId: EnvironmentId.make("oth
 const closed = { ...shell("e", "Archived"), archivedAt: "2027-01-01" };
 const child = {
   ...shell("f", "Reviewer"),
-  lineage: { relationshipToParent: "subagent" },
+  lineage: { relationshipToParent: "subagent", parentThreadId: sender.id },
   source: { lineage: { relationshipToParent: "subagent" }, creationSource: "mcp" },
 } as EnvironmentThreadShell;
 const native = {
@@ -47,16 +48,15 @@ function Host({ selection = false }: { selection?: boolean }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(true);
   const threads = [sender, claude, codex, child, remote, closed, native];
-  const targets = threads
-    .filter((t) =>
-      referenceDestination(from, t, t.providerInstanceId === "cc" ? "claudeAgent" : "codex"),
-    )
-    .map((t) => ({
-      id: t.id,
-      name: t.title,
-      description: "Demo project",
-      child: t.lineage.relationshipToParent === "subagent",
-    }));
+  const targets = threads.flatMap((t) => {
+    const entry = shareChat(
+      from,
+      t,
+      t.providerInstanceId === "cc" ? "claudeAgent" : "codex",
+      "Demo project",
+    );
+    return entry ? [entry] : [];
+  });
   return (
     <ToastProvider>
       {open && (
@@ -87,9 +87,13 @@ describe("share references", () => {
   it("previews the complete reply, filters recipients and queues only after confirmation", async () => {
     send.mockReset().mockResolvedValue("queued");
     await using _screen = await render(<Host />);
+    await expect.element(page.getByText("First answer End of answer")).not.toBeInTheDocument();
+    await click("Preview");
     await expect.element(page.getByText("First answer End of answer")).toBeVisible();
+    await click("Preview");
+    await expect.element(page.getByText("This chat")).toBeVisible();
     await expect.element(page.getByText("Reviewer")).toBeVisible();
-    for (const name of ["Source chat", "Remote", "Archived", "Read only"]) {
+    for (const name of ["Remote", "Archived", "Read only"]) {
       await expect.element(page.getByText(name)).not.toBeInTheDocument();
     }
     await page.getByPlaceholder("Search chats and subagents…").fill("Rese");
@@ -101,15 +105,13 @@ describe("share references", () => {
       kind: "answer",
       text: "First answer\n\nEnd of answer",
     });
-    await expect
-      .element(page.getByRole("dialog", { name: "Share a reference" }))
-      .not.toBeInTheDocument();
+    await expect.element(page.getByRole("dialog", { name: "Share reply" })).not.toBeInTheDocument();
   });
   it("shares only a selection, lets the user change chat, and preserves a failed attempt", async () => {
     send.mockReset().mockResolvedValue("missing");
     await using _screen = await render(<Host selection />);
     await userEvent.click(page.getByText("Reviewer"));
-    await click("Change chat");
+    await expect.element(page.getByText("Source chat / Reviewer")).toBeVisible();
     await userEvent.click(page.getByText("Implementation"));
     await click("Share");
     expect(send).toHaveBeenCalledExactlyOnceWith(from, expect.objectContaining({ id: "c" }), {
@@ -138,6 +140,59 @@ describe("share references", () => {
     );
     await expect.element(page.getByRole("button", { name: "Share", exact: true })).toBeDisabled();
     expect(send).not.toHaveBeenCalled();
+  });
+  it("shows forks and subagents under their actual parents and filters out invalid targets", async () => {
+    send.mockReset().mockResolvedValue("queued");
+    await using _screen = await render(<Host />);
+    await click("Collapse Source chat");
+    await expect.element(page.getByText("Reviewer")).not.toBeInTheDocument();
+    await click("Source chat · This chat");
+    await expect.element(page.getByText("Reviewer")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Share", exact: true })).toBeDisabled();
+    await click("Collapse Source chat");
+    const input = page.getByPlaceholder("Search chats and subagents…");
+    await input.fill("review");
+    await expect.element(page.getByText("Reviewer")).toBeVisible();
+    await expect.element(page.getByText("Source chat")).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Source chat / Reviewer")).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    await click("Share");
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      from,
+      expect.objectContaining({ id: "f" }),
+      expect.objectContaining({ kind: "answer" }),
+    );
+  });
+  it("keeps the whole path in search and distinguishes same-name siblings", () => {
+    const entries = [sender, claude, codex, child].map((t) =>
+      shareChat(from, t, "codex", "Project")!,
+    );
+    const [src, root, mid, leaf] = entries;
+    const tree = shareBranches(
+      [
+        src!,
+        root!,
+        { ...mid!, parentId: root!.id, kind: "fork" },
+        { ...leaf!, parentId: mid!.id },
+        { ...leaf!, id: ThreadId.make("other"), parentId: mid!.id },
+      ],
+      "reviewer",
+    );
+    expect(tree.map((branch) => branch.chat.name)).toEqual(["Research"]);
+    const descendants = tree[0]!.children[0]!.children;
+    expect(descendants).toHaveLength(2);
+    expect(descendants[0]!.path).toContain("Research / Implementation / Reviewer");
+    expect(descendants[0]!.path).not.toEqual(descendants[1]!.path);
+    const cycle = shareBranches(
+      [
+        { ...root!, parentId: mid!.id },
+        { ...mid!, parentId: root!.id },
+      ],
+      "",
+    );
+    expect(cycle).toHaveLength(1);
+    expect(cycle[0]!.children).toHaveLength(1);
   });
   it("takes an exact selection across scrolled replies and expanded work, never a different viewport", async () => {
     await using screen = await render(

@@ -330,9 +330,6 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
-      {ctx.threadRef && showCopyButton && !copyStreaming && (
-        <ShareReply message={message} lead={readAloudLead} />
-      )}
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkButton projectedItem={projectedItem} />
       ) : null}
@@ -358,6 +355,9 @@ function AssistantMessageMeta({
         >
           {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}
         </SharedTooltipTrigger>
+      )}
+      {ctx.threadRef && showCopyButton && !copyStreaming && (
+        <ShareReply message={message} lead={readAloudLead} />
       )}
     </div>
   );

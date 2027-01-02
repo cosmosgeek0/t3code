@@ -67,7 +67,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `components/settings/CodexCompactionSetting*.tsx`, `components/settings/codexCompaction*.ts`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/ThreadNotes*.tsx`, `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
-`components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`,
+`components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`, `components/chat/shareReferenceTree.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
@@ -116,7 +116,8 @@ The composer also carries one replacement at the old clip position. Keep the hid
 
 The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and eleven
 to `MessagesTimeline.tsx`, both already carried. It never dispatches a message or
-edits a draft. The dialog shows a plain-text preview, then the chosen recipient.
+edits a draft. The last reply action opens a searchable chat tree. Preview shows the exact quote on demand.
+Check the recipient path before confirming.
 Only eligible local Codex and Claude chats can receive a quotation, including T3-managed
 subagents. Provider-native children and remote threads are excluded.
 
