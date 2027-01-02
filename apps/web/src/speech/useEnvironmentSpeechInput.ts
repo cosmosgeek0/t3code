@@ -463,7 +463,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
           }
         : null,
       label: latestRef.current.input.label ?? null,
-      recoverable: persistent?.attachStoredAudio !== undefined,
+      storedDictation: persistent?.attachStoredAudio && persistent.readStoredText,
       persistent: persistent !== null,
       open: persistent?.open ?? null,
       waitForSubmission: latestRef.current.input.waitForSubmission,

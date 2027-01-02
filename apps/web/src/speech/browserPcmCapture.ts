@@ -175,6 +175,7 @@ export function createBrowserPcmCapture(
             return;
           }
           if (data === "stopped") {
+            input.dictation?.flush();
             stopped?.resolve();
             return;
           }

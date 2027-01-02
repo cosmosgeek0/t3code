@@ -8,7 +8,7 @@
     },
     {
       "file": "apps/web/src/speech/browserPcmCapture.ts",
-      "lines": 6,
+      "lines": 7,
       "feature": "Save incoming dictation audio and recover without opening the microphone"
     },
     {

@@ -46,6 +46,7 @@ class Phrases {
   private checkpoint: Checkpoint;
   private readonly recognize: Recognize;
   private readonly signal: AbortSignal;
+  private readonly interrupted: (() => void) | undefined;
   private readonly save: (checkpoint: Checkpoint) => void;
 
   constructor(
@@ -53,7 +54,9 @@ class Phrases {
     recognize: Recognize,
     signal: AbortSignal,
     save: (checkpoint: Checkpoint) => void,
+    interrupted?: () => void,
   ) {
+    this.interrupted = interrupted;
     this.checkpoint = checkpoint;
     this.recognize = recognize;
     this.signal = signal;
@@ -63,7 +66,7 @@ class Phrases {
   feed(frame: Frame) {
     if (this.signal.aborted || this.error) return;
     const energy = power(frame);
-    this.voiced ||= energy > 0;
+    this.voiced ||= energy >= 1 / 32_768 ** 2;
     this.quiet = energy < 0.000064 ? this.quiet + 1 : 0;
     const length = this.frames.push(frame);
     // Prefer a natural pause after four seconds. In steady speech, accept a shorter
@@ -102,6 +105,7 @@ class Phrases {
       })
       .catch((cause: unknown) => {
         this.error = { cause };
+        if (!this.signal.aborted) this.interrupted?.();
       });
   }
 
@@ -126,11 +130,12 @@ export class LiveTranscript {
     save: (checkpoint: Checkpoint) => void,
     signal: AbortSignal,
     replay: boolean,
+    interrupted: () => void,
   ) {
     this.recognize = recognize;
     this.progress = progress;
     this.save = save;
-    if (!replay) this.live = new Phrases(progress(), recognize, signal, save);
+    if (!replay) this.live = new Phrases(progress(), recognize, signal, save, interrupted);
   }
 
   feed(frame: Frame) {

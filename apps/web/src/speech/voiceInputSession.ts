@@ -72,7 +72,7 @@ export type VoiceRecordingContext = {
 };
 
 export type VoiceInputTarget = {
-  readonly recoverable?: boolean;
+  readonly storedDictation?: (() => string | null) | undefined;
   readonly attachRecording?:
     | ((wav: Uint8Array<ArrayBuffer>, addition: AttachmentAddition) => Promise<void>)
     | null;
@@ -333,11 +333,11 @@ export class VoiceInputSession {
       commitDraft: (text, selection) => {
         const ownerKey = this.target?.ownerKey ?? null;
         this.target?.commitDraft(text, selection);
+        this.dictation.committed(this.target, text);
         if (ownerKey !== null && this.pendingSubmission?.ownerKey === ownerKey) {
           this.pendingSubmission.text = text;
         }
       },
-      onDraftCommitted: () => this.dictation.committed(),
       onStateChange: (state) => {
         if (this.disposed) return;
         this.dictation.transition(state, this.target);

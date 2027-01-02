@@ -18,7 +18,7 @@ function editor(owner: string) {
   const commits: string[] = [];
   const target: VoiceInputTarget = {
     ownerKey: owner,
-    recoverable: true,
+    storedDictation: () => text,
     persistent: true,
     label: null,
     open: null,
@@ -44,6 +44,12 @@ function editor(owner: string) {
       text += words;
     },
   };
+}
+
+function tone(amplitude: number) {
+  const pcm = new Float32Array(1_600);
+  for (let i = 0; i < pcm.length; i++) pcm[i] = amplitude * Math.cos((2 * Math.PI * i) / 64);
+  return pcm;
 }
 
 // Send deterministic 100 ms frames to T3's real worklet receiver. No device or network access.
@@ -90,6 +96,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
   );
   resources.use(
     stubGlobal("desktopBridge", {
+      getLocalEnvironmentBootstraps: () => [],
       appleSpeech: {
         prepare: async () => ({ ok: true, value: "en" }),
         transcribe: async ({ pcm }: { pcm: Uint8Array<ArrayBuffer> }) => ({
@@ -122,7 +129,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
       resources.defer(() => session.dispose());
       return session;
     },
-    feed: (value: number) => receive({ data: new Float32Array(1_600).fill(value) }),
+    feed: (value: number) => receive({ data: tone(value) }),
     interrupt: () => track.dispatchEvent(new Event("ended")),
     [Symbol.dispose]: () => resources.dispose(),
   };
@@ -147,7 +154,7 @@ it("offers the original draft its audio after a reload, retains edits on retry a
   first.dispose();
   const [saved] = await savedTakes(ownerKey);
   const { pages } = await readTake(saved!);
-  expect(pages.at(-1)!.at(-1)).toBeCloseTo(46 / 50);
+  expect(pages.at(-1)!.at(-1_600)).toBeCloseTo(46 / 50);
 
   const second = audio.open();
   const { dictation } = dictationControls(second, () => draft.target, { ownerKey }, false);
@@ -283,7 +290,7 @@ it("keeps committed words when native hypotheses change and hides them on anothe
   session.cancel();
 });
 
-it("routes pauses to the configured OpenAI host and never sends the whole recording again", async () => {
+it("uses the chosen OpenAI host and retries only the missing phrase after reconnecting", async () => {
   const environmentId = EnvironmentId.make("dictation-cloud");
   const target = new BearerConnectionTarget({
     environmentId,
@@ -320,21 +327,29 @@ it("routes pauses to the configured OpenAI host and never sends the whole record
     cloudProvider: "openai",
     cloudModel: undefined,
   });
-  session.setConnection({
+  const connection = {
     environmentId,
     target,
     label: "Test",
     httpBaseUrl: base,
     socketUrl: "wss://speech.example.test/ws",
-    httpAuthorization: { _tag: "Bearer", token: "test-connection" },
-  });
+    httpAuthorization: { _tag: "Bearer" as const, token: "test-connection" },
+  };
+  session.setConnection(connection);
   try {
     const draft = editor(randomUUID());
     await session.start(draft.target);
     phrase(audio, 1);
     await vi.waitFor(() => expect(session.dictation.read().preview.committed).toBe("echo"));
+    session.setConnection(null);
     phrase(audio, 2);
+    await vi.waitFor(() => expect(session.dictation.read().warning).toContain("Still recording"));
     await session.stop();
+    expect(session.state.hasRetainedRetry).toBe(true);
+    expect(draft.commits).toEqual([]);
+    expect(samples).toEqual([96_000]);
+    session.setConnection({ ...connection });
+    await session.start(draft.target);
     expect(samples).toEqual([96_000, 96_000]);
     expect(draft.commits).toEqual(["echo echo"]);
   } finally {
@@ -411,12 +426,12 @@ it("recovers ten minutes in a fresh document with the next phrase interrupted", 
     });
     for (let n = 1; n <= 100; n++) {
       for (let i = 0; i < 60; i++) {
-        recording.capture(new Float32Array(1_600).fill(i < 56 ? (100 + n) / 256 : 0));
+        recording.capture(tone(i < 56 ? (100 + n) / 256 : 0));
       }
     }
     await recognized.promise;
     unsubscribe();
-    for (let i = 0; i < 10; i++) recording.capture(new Float32Array(1_600).fill(201 / 256));
+    for (let i = 0; i < 10; i++) recording.capture(tone(201 / 256));
     const [saved] = await savedTakes(owner);
     expect(saved!.checkpoint?.through).toBe(600 * 16_000);
     expect(saved!.samples).toBe(601 * 16_000);
@@ -431,4 +446,43 @@ it("recovers ten minutes in a fresh document with the next phrase interrupted", 
   } finally {
     frame.remove();
   }
+});
+
+it("keeps the words and blocks a queued send if the editor refuses a replacement", async () => {
+  const recognize = vi.fn(async () => "saved");
+  using audio = audioSource(recognize);
+  const draft = editor(randomUUID());
+  const session = audio.open();
+  const submit = vi.fn();
+  await session.start({ ...draft.target, commitDraft() {} });
+  phrase(audio, 1);
+  expect(session.queueSubmission(draft.target.ownerKey, submit)).toBe(true);
+  await vi.waitFor(() => expect(session.state.phase).toBe("error"));
+  expect(submit).not.toHaveBeenCalled();
+  const [take] = await savedTakes(draft.target.ownerKey);
+  expect(take!.checkpoint?.text).toBe("saved");
+  await session.dictation.recover(take!, session, draft.target);
+  expect(draft.commits).toEqual(["saved"]);
+  expect(recognize).toHaveBeenCalledOnce();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("won’t replay a recording for a different draft or a revoked voice destination", async () => {
+  const recognize = vi.fn(async () => "unreachable");
+  using audio = audioSource(recognize);
+  const draft = editor(randomUUID());
+  const original = audio.open();
+  await original.start(draft.target);
+  audio.feed(0.2);
+  original.dispose();
+  const [take] = await savedTakes(draft.target.ownerKey);
+  const fresh = audio.open();
+  await fresh.dictation.recover(take!, fresh, editor("other").target);
+  localStorage.removeItem(VOICE_AUDIO_GRANT_STORAGE_KEY);
+  await fresh.dictation.recover(take!, fresh, draft.target);
+  expect(draft.commits).toEqual([]);
+  expect(recognize).not.toHaveBeenCalled();
+  expect(audio.microphone).toHaveBeenCalledOnce();
+  await fresh.dictation.discard(take!);
+  expect(await savedTakes(draft.target.ownerKey)).toEqual([]);
 });

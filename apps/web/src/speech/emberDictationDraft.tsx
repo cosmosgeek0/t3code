@@ -73,7 +73,9 @@ function Draft({ session, target, owner, disabled }: NonNullable<Controls>) {
     if (session.ownerKey !== owner) return null;
     return (
       <>
-        {warning && <div className="text-sm text-muted-foreground">{warning}</div>}
+        {warning && state.phase === "recording" && (
+          <div className="text-sm text-muted-foreground">{warning}</div>
+        )}
         {preview.committed || preview.tentative ? <Transcript {...preview} /> : null}
       </>
     );

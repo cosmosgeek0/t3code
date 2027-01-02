@@ -16,6 +16,7 @@ import type { VoiceInputSession, VoiceInputTarget } from "./voiceInputSession";
 
 const SAVE_FAILED = "Couldn’t save dictation on this device. Keep this window open.";
 const BUSY = "This recording is open in another window.";
+const PAUSED = "Transcription paused. Still recording. Stop and retry to finish.";
 const UNAVAILABLE = "Couldn’t recover this recording. Check your voice settings and try again.";
 const PAGE_SAMPLES = 8_000;
 
@@ -137,7 +138,7 @@ export class EmberDictation {
   }
 
   private readonly failed = () => {
-    if (!this.snapshot.warning) this.changed(SAVE_FAILED);
+    if (this.snapshot.warning !== SAVE_FAILED) this.changed(SAVE_FAILED);
   };
 
   transition(state: VoiceInputState, target: VoiceInputTarget | null) {
@@ -147,7 +148,7 @@ export class EmberDictation {
         return;
       }
       this.detach();
-      if (!target?.recoverable || target.attachRecording || !this.grant) return;
+      if (!target?.storedDictation || target.attachRecording || !this.grant) return;
       const take = this.next;
       this.current = new Recording(
         take ?? {
@@ -169,7 +170,10 @@ export class EmberDictation {
     }
     const current = this.current;
     if (!current) return;
-    if (state.phase === "transcribing") current.flush();
+    if (state.phase === "transcribing") {
+      current.flush();
+      if (this.snapshot.warning === PAUSED) this.changed("");
+    }
     if (state.phase === "error") {
       current.flush();
       if (state.hasRetainedRetry) current.retained = true;
@@ -213,6 +217,9 @@ export class EmberDictation {
       },
       signal,
       !live,
+      () => {
+        if (this.current === current && !this.snapshot.warning) this.changed(PAUSED);
+      },
     );
     current.phrases = phrases;
     if (live) for (const frame of frames) phrases.feed(frame);
@@ -235,8 +242,18 @@ export class EmberDictation {
     return pages;
   }
 
-  committed() {
-    if (this.current) this.current.committed = true;
+  flush() {
+    this.current?.flush();
+  }
+
+  committed(target: VoiceInputTarget | null, text: string) {
+    if (!this.current) return;
+    // The editor can decline a replacement if a paste or a draft switch won the race.
+    // Fail before releasing a queued send, leaving both audio and words recoverable.
+    if (this.current.info.owner !== target?.ownerKey || target.storedDictation?.() !== text) {
+      throw new Error(UNAVAILABLE);
+    }
+    this.current.committed = true;
   }
 
   detach(remove = false) {
@@ -249,7 +266,7 @@ export class EmberDictation {
   async recover(take: SavedTake, session: VoiceInputSession, target: VoiceInputTarget) {
     if (this.next || this.current) return;
     if (
-      !target.recoverable ||
+      !target.storedDictation ||
       target.attachRecording ||
       target.ownerKey !== take.owner ||
       this.grant !== take.grant ||
