@@ -26,7 +26,7 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
-import { withThreadNotes } from "./ThreadNotes";
+import { contextWithNotes } from "./ThreadNotes";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -365,7 +365,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             />
           ) : null,
         };
-        blocks.context = withThreadNotes(blocks.context, activeThreadRef);
+        blocks.context = contextWithNotes(blocks.context, props.environmentId, props.threadId);
         return (
           <>
             <div className="group/details-items">

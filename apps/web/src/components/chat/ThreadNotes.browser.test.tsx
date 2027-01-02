@@ -7,7 +7,7 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { FilePreviewDialogHost } from "../files/FilePreviewDialog";
-import { notesSourceAtom, withThreadNotes } from "./ThreadNotes";
+import { notesSourceAtom, contextWithNotes } from "./ThreadNotes";
 
 const local = EnvironmentId.make("local");
 const thread = { environmentId: local, threadId: ThreadId.make("chat:a%2F-b.c") };
@@ -18,7 +18,7 @@ function card(exists: (path: string) => Promise<boolean>, ref = thread) {
   const source = { environmentId: local, cwd, exists };
   return (
     <RegistryProvider initialValues={[[notesSourceAtom, source]]}>
-      {withThreadNotes(<div>Context</div>, ref)}
+      {contextWithNotes(<div>Context</div>, ref.environmentId, ref.threadId)}
     </RegistryProvider>
   );
 }
@@ -65,6 +65,6 @@ it("does not check the Mac for remote chats or a hidden Context block", async ()
   const remote = { ...thread, environmentId: EnvironmentId.make("remote") };
   await using screen = await render(card(exists, remote));
   await expect.element(screen.getByRole("button", { name: "Notes" })).not.toBeInTheDocument();
-  expect(withThreadNotes(null, thread)).toBeNull();
+  expect(contextWithNotes(null, local, thread.threadId)).toBeNull();
   expect(exists).not.toHaveBeenCalled();
 });

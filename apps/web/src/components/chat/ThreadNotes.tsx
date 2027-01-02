@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import { FileTextIcon } from "lucide-react";
 import { type ReactNode, use, useEffect, useState } from "react";
@@ -23,13 +25,22 @@ import {
 
 const LABEL = "Notes";
 
-export const notesSourceAtom = Atom.make((get) => {
+interface NotesSource {
+  environmentId: EnvironmentId;
+  cwd: string;
+  exists: (relativePath: string, signal: AbortSignal) => Promise<boolean>;
+}
+
+export const notesSourceAtom = Atom.make((get): NotesSource | null => {
   const project = get(rulesProjectAtom);
   if (!project || !isMacPlatform(navigator.platform)) return null;
   const { environmentId, cwd } = project;
   if (get(environmentPresentations.connectionPhaseAtom(environmentId)) !== "connected") return null;
   const session = get(environmentSession.sessionStateAtom(environmentId));
   if (!sessionHasScope(session, AuthFilesystemReadScope)) return null;
+  // Unrelated project updates must not restart the file check.
+  const previous = Option.getOrNull(get.self<NotesSource | null>());
+  if (previous?.environmentId === environmentId && previous.cwd === cwd) return previous;
   return {
     environmentId,
     cwd,
@@ -45,12 +56,16 @@ export const notesSourceAtom = Atom.make((get) => {
   };
 });
 
-export function withThreadNotes(context: ReactNode, thread: ScopedThreadRef) {
+export function contextWithNotes(
+  context: ReactNode,
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+) {
   if (!context) return null;
   return (
     <>
       {context}
-      <ThreadNotes key={thread.threadId} thread={thread} />
+      <ThreadNotes key={threadId} thread={{ environmentId, threadId }} />
     </>
   );
 }
