@@ -323,7 +323,7 @@ function Browse({
     <>
       <MenuItem closeOnClick={false} onClick={() => go(null)}>
         <FolderIcon />
-        <T>Back to projects</T>
+        <T>Back to folders</T>
       </MenuItem>
       {here && up && up !== here ? (
         <MenuItem closeOnClick={false} onClick={() => go(up)}>
