@@ -66,7 +66,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
-`workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts`,
+`workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`.
 
 **Hooks** are the only lines of ours inside official files. Each is one added line that calls
@@ -79,7 +79,8 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `speech/readAloud.ts`                              | 3         | The import; in the function that makes speech, `if (chatGptReads(settings)) return chatGptReading(...)` as its first line; after the player is made, `installChatGptVoice(readAloudController, ...)`.                                                                                                                                                                           |
 | `components/settings/ReadAloudSettingsSection.tsx` | 7         | The import; `const chatGpt = useChatGptVoiceSetting(settings.provider)`; then one line each: `{...chatGpt.select}` after the provider picker's `value`, `if (chatGpt.picked(value, change)) return;` first in its handler, `{chatGpt.value}` first inside its `<SelectValue>`, `{chatGpt.item}` after the "System voices" entry, `{chatGpt.row}` directly before the Voice row. |
 | `components/sidebar/SidebarChrome.tsx`             | 2         | The import and `<InterfaceUpdateNotice />` in the sidebar footer.                                                                                                                                                                                                                                                                                                               |
-| `components/sidebar/SidebarThreadHeader.tsx`       | 5         | Import and call useThreadHome, render Home and the New thread picker and apply the New thread button props.                                                                                                                                                                                                                                                                                               |
+| `components/sidebar/SidebarThreadHeader.tsx`       | 4 | Home and New thread return to the start screen. |
+| `components/BranchToolbar.tsx` | 3 | Place draft menus beside Permissions and suppress the old machine indicator. |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
 | `components/Sidebar.tsx` | 2 | Open subagents beside the current thread. |
 | `components/ThreadContextChip.tsx` | 4 | Open subagents beside the current thread. |
@@ -88,9 +89,9 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/McpAppFrame.tsx` | 3 | Open subagents beside the current thread. |
 | `components/chat/useThreadLifecycle.tsx` | 2 | Open subagents beside the current thread. |
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
-| `components/ChatView.tsx` | 4 | Pass the project, draft and thread state to the work controls. |
+| `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
 | `components/chat/ChatComposer.tsx` | 6 | Show Machine, Folder and Access above the attachment row. |
-| `commandPaletteBus.ts` | 2 | Offer New thread in to the sidebar picker when mounted. |
+| `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 
 Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every element after

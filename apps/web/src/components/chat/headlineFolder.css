@@ -1,0 +1,4 @@
+/* Keep the greeting and group label when the strip already has a folder picker. */
+[data-chat-composer-stack]:has([data-work-folder]) h1 + p:has([data-draft-project-trigger]) {
+  display: none;
+}

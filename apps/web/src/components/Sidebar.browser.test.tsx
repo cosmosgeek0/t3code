@@ -154,6 +154,7 @@ describe("sidebar header new thread", () => {
     vi.mocked(openCommandPalette).mockClear();
 
     if (scenario.picker) {
+      await act(() => screen.router!.navigate({ to: "/settings/browser" }));
       const bus =
         await vi.importActual<typeof import("../commandPaletteBus")>("../commandPaletteBus");
       vi.mocked(openCommandPalette).mockImplementationOnce(bus.openCommandPalette);
@@ -164,9 +165,7 @@ describe("sidebar header new thread", () => {
 
     if (scenario.picker) {
       expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
-      await expect.element(page.getByText("Choose a machine")).toBeVisible();
-      await userEvent.keyboard("{Escape}");
-      await expect.element(page.getByText("Choose a machine")).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/"));
       expect(startThread).not.toHaveBeenCalled();
     } else {
       expect(openCommandPalette).not.toHaveBeenCalled();
