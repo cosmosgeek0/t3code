@@ -33,8 +33,8 @@ it("opens the last footer icon and saves exactly the edited text", async () => {
   await expect.element(trigger).toBeVisible();
   const menu = trigger.element().closest('[data-slot="sidebar-menu"]');
   expect(menu?.closest('[data-slot="sidebar-footer"]')).toBeTruthy();
-  expect(menu?.querySelectorAll("button")).toContain(trigger.element());
-  expect(trigger.element().closest("li")?.previousElementSibling?.querySelector("svg")).toBeTruthy();
+  const previous = trigger.element().closest("li")?.previousElementSibling;
+  expect(previous?.querySelector("button")?.getAttribute("aria-label")).toBe("Wrapped 2026");
   await trigger.click();
   await expect.element(editor()).toHaveValue("# Rules\n");
   const edited = "  # Rules\n\nUse café ☕  \n";
@@ -85,4 +85,14 @@ it("explains a read failure after the file was available", async () => {
 it("hides the button without local file access", async () => {
   await using screen = await footer(null);
   await expect.element(screen.getByRole("button", { name: "Agent rules" })).not.toBeInTheDocument();
+});
+
+it("keeps the draft after a failed save", async () => {
+  const file: RulesFile = { read: async () => "original", write: async () => "failed" };
+  await using screen = await footer(file);
+  await screen.getByRole("button", { name: "Agent rules" }).click();
+  await editor().fill("keep this");
+  await button("Save").click();
+  await expect.element(page.getByText(/Could not save the agent rules/)).toBeVisible();
+  await expect.element(editor()).toHaveValue("keep this");
 });
