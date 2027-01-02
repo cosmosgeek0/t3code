@@ -67,6 +67,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `components/settings/CodexCompactionSetting*.tsx`, `components/settings/codexCompaction*.ts`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/ThreadNotes*.tsx`, `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
+`components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
@@ -78,6 +79,8 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 
 | Official file (under `apps/web/src`)               | Our lines | What they do                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/chat/AssistantSelectionMenu.tsx` | 3 | Accept and render the optional Share action. |
+| `components/chat/AssistantSelectionToolbar.tsx` | 4 | Pass the exact selection and the owning viewport. |
 | `appInit.tsx`                                      | 1         | Loads `interfaceUpdate.ts` at startup, which keeps the interface matched to T3.                                                                                                                                                                                                                                                                                                 |
 | `speech/readAloud.ts`                              | 3         | The import; in the function that makes speech, `if (chatGptReads(settings)) return chatGptReading(...)` as its first line; after the player is made, `installChatGptVoice(readAloudController, ...)`.                                                                                                                                                                           |
 | `components/settings/ReadAloudSettingsSection.tsx` | 7         | The import; `const chatGpt = useChatGptVoiceSetting(settings.provider)`; then one line each: `{...chatGpt.select}` after the provider picker's `value`, `if (chatGpt.picked(value, change)) return;` first in its handler, `{chatGpt.value}` first inside its `<SelectValue>`, `{chatGpt.item}` after the "System voices" entry, `{chatGpt.row}` directly before the Voice row. |
@@ -110,6 +113,21 @@ must be the Voice row. If official T3 moves things, move the hook so that this s
 `ChatGptVoiceSetting.browser.test.tsx` checks it.
 
 The composer also carries one replacement at the old clip position. Keep the hidden file input and attachment handlers when updating this line.
+
+The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and eleven
+to `MessagesTimeline.tsx`, both already carried. It never dispatches a message or
+edits a draft. The dialog shows a plain-text preview, then the chosen recipient.
+Only eligible local Codex and Claude chats can receive a quotation, including T3-managed
+subagents. Provider-native children and remote threads are excluded.
+
+The separately installed `~/.agents/memory-hooks/reference.py` and private `references/`
+directory are optional. The user's Mac memory hook calls the reader at supported prompt
+and tool events. It labels its output as untrusted quoted material. No idle agent wakes.
+A file is removed when consumed, with long quotes delivered in consecutive 8,000-byte
+portions. Pending entries expire after 24 hours and are pruned on the recipient's next
+check. Expiry does not remove text already present in model context. Never include
+a real inbox in the repository or the settings backup. The build does not install hooks.
+Run `python3 -I -B ember/test_reference.py` and `vp test run apps/web/src/components/chat/ShareReference.browser.test.tsx`.
 
 **Carried fixes** are the other kind of change: fixes to official code itself, kept on `BRANCH`
 until official T3 has them. They change official lines in place and are listed by name under

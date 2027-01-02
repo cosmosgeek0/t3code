@@ -2,6 +2,16 @@
   "about": "Every place where this repository changes a file of official T3 Code. \"hooks\" are our own features: only added lines, each one calling into a file of our own. \"carried\" are fixes to official code itself, kept here until official T3 has them; they change official lines in place. ember/hooks.py check holds the repository to this list. See ember/REPAIR.md.",
   "hooks": [
     {
+      "file": "apps/web/src/components/chat/AssistantSelectionMenu.tsx",
+      "lines": 3,
+      "feature": "Show Share in the existing selection menu"
+    },
+    {
+      "file": "apps/web/src/components/chat/AssistantSelectionToolbar.tsx",
+      "lines": 4,
+      "feature": "Pass the selected text to the reference picker"
+    },
+    {
       "file": "apps/web/src/components/chat/ThreadActivityBanners.tsx",
       "lines": 2,
       "feature": "Keep the goal's line to its state, tokens and time"
@@ -128,6 +138,13 @@
     }
   ],
   "carried": [
+    {
+      "what": "Share a full answer or a cross-row selection with a local chat",
+      "files": [
+        "apps/web/src/components/chat/MessagesTimeline.tsx",
+        "apps/web/src/components/chat/TimelineAssistantRows.tsx"
+      ]
+    },
     {
       "what": "Replace the one line rendering the attachment button with the footer work controls, keeping file input, paste, drop and secret handling",
       "files": ["apps/web/src/components/chat/ChatComposer.tsx"]
