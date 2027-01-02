@@ -534,3 +534,63 @@ it("respects disabled streaming without disabling recovery", async () => {
   expect(sizes).toEqual([192_000]);
   expect(draft.commits).toEqual(["whole take"]);
 });
+
+function existingChat() {
+  const ref = scopeThreadRef(EnvironmentId.make("aws"), ThreadId.make(randomUUID()));
+  const store = useComposerDraftStore.getState();
+  const draft = editor(scopedThreadKey(ref));
+  const before = "Review @source.ts first.";
+  draft.type(before);
+  store.setPrompt(ref, before);
+  return {
+    ...draft,
+    before,
+    target: {
+      ...draft.target,
+      storedDictation: () => readComposerDraftPrompt(ref),
+      commitDraft: (next: string) => {
+        draft.target.commitDraft(next, { start: next.length, end: next.length });
+        store.setPrompt(ref, next);
+      },
+    },
+    [Symbol.dispose]: () => useComposerDraftStore.setState(store, true),
+  };
+}
+
+it.each([1, 100])("stops on existing chat text after %i phrases", async (count) => {
+  using chat = existingChat();
+  using audio = audioSource(async () => "spoken");
+  const session = audio.open();
+  await session.start(chat.target);
+  for (let n = 1; n <= count; n++) phrase(audio, n);
+  await session.stop();
+  expect(session.state.phase).toBe("idle");
+  expect(chat.commits).toEqual([chat.before + " spoken".repeat(count)]);
+});
+
+it("keeps a successful Stop when the stored chat prompt lags behind its editor", async () => {
+  using chat = existingChat();
+  using audio = audioSource(async () => "result");
+  const session = audio.open();
+  await session.start({ ...chat.target, storedDictation: () => chat.before });
+  phrase(audio, 1);
+  await session.stop();
+  expect(chat.commits).toEqual([chat.before + " result"]);
+  expect(session.state).toMatchObject({ phase: "idle", error: null });
+});
+
+it("keeps accepted words and the short last syllable when the service rejects tiny audio", async () => {
+  using chat = existingChat();
+  using audio = audioSource(async (pcm) => {
+    if (pcm.length < 16_000) throw new Error("audio too short");
+    return pcm[0] === Math.fround(0.2) ? "last" : "first";
+  });
+  const session = audio.open();
+  await session.start(chat.target);
+  phrase(audio, 1);
+  await vi.waitFor(() => expect(session.dictation.read().preview.committed).toBe("first"));
+  audio.tail(528);
+  await session.stop();
+  expect(session.state).toMatchObject({ phase: "idle", error: null });
+  expect(chat.commits).toEqual([chat.before + " first last"]);
+});
