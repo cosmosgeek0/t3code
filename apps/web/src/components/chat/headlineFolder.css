@@ -22,3 +22,21 @@
     padding-inline: 0.25rem;
   }
 }
+
+/* Keep the composer's control height and its compact icon-only layout. */
+[data-work-controls] > button {
+  --work-chip: color-mix(
+    in srgb,
+    var(--foreground) 4.6%,
+    var(--app-theme-canvas, var(--background))
+  );
+  color: var(--foreground);
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: color-mix(in srgb, var(--work-chip) var(--glass-opacity), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}
+[data-work-controls] > button:is(:enabled:hover, [data-popup-open], [data-pressed]) {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--work-chip));
+  border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
