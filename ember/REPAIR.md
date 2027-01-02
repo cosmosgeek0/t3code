@@ -146,8 +146,14 @@ passing. Read the fix's commit message on `BRANCH` to know what it is for.
 
 Keep the live text inside the composer and separate from the editable draft until T3 inserts
 the result. Native streams report committed and tentative words. For batch providers, each
-request covers a separate span of the recording. Recovery saves the last accepted sample,
-so a retry sends only the missing audio. Streaming off keeps the original single request.
+request covers a separate span of the recording. Pad the final clip to at least one second
+on the wire only. Recovery saves the last accepted sample, so a retry starts with the
+missing audio. Streaming off keeps the original single request.
+
+Checking the stored prompt must never throw back into the controller after it has inserted
+the words. A lagging store keeps the recording and holds a queued send. Offer that recovery
+only while the editor still matches the draft before insertion. The recovery record stores
+a fingerprint for that comparison, without copying the typed draft.
 
 The browser keeps unfinished takes in IndexedDB, tied to their draft and audio permission.
 It saves a page roughly every half second. A crash may lose the last unflushed samples.
