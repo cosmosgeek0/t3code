@@ -1,12 +1,14 @@
 import { expect, it, vi } from "vite-plus/test";
 import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
 import { decodeSpeechPcmRequest } from "@t3tools/shared/speech";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { VOICE_AUDIO_GRANT_STORAGE_KEY } from "@t3tools/client-runtime/voice-input";
 import { render, stubGlobal } from "../../test/render";
 import { randomUUID } from "../lib/utils";
+import { readComposerDraftPrompt, useComposerDraftStore } from "../composerDraftStore";
 import { readAloudController } from "./readAloud";
 import { DictationDraft } from "./emberDictationDraft";
 import { dictationControls } from "./emberDictation";
@@ -132,6 +134,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
       return session;
     },
     feed: (value: number) => receive({ data: tone(value) }),
+    tail: (length: number) => receive({ data: tone(0.2).slice(0, length) }),
     interrupt: () => track.dispatchEvent(new Event("ended")),
     [Symbol.dispose]: () => resources.dispose(),
   };
