@@ -365,16 +365,14 @@
   font-size: 11px;
 }
 
-[data-activity="anchor"][data-composer-status] {
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 6px;
+/* Put the trigger first in keyboard order while the details open upwards. */
+[data-composer-status] [data-activity="inner"] {
+  display: flex;
+  flex-direction: column-reverse;
 }
-[data-composer-goal] [data-activity="controls"] {
-  padding-inline-end: 5px;
-}
-[data-composer-goal] [data-activity="main"] {
-  min-width: 0;
+[data-composer-status] [data-activity="details"] {
+  max-height: min(50dvh, 30rem);
+  overflow-y: auto;
 }
 [data-chat-composer-stack]:has([data-chat-composer-dictation-pill]) [data-composer-status],
 [data-chat-composer-stack]:has([data-refurnish-request]) [data-composer-status] {

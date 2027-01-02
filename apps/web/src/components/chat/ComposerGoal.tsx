@@ -25,9 +25,7 @@
  * SOFTWARE.
  */
 import type { ProviderGoalPresentation } from "@t3tools/client-runtime/state/thread-execution";
-import { useGT } from "gt-react";
 
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ThreadNowItem } from "./ThreadNow";
 
 // Keep T3's original title for the timeline when there is no composer.
@@ -38,27 +36,22 @@ export function composerGoalInfo(presentation: ProviderGoalPresentation): {
   return { presentation, description: undefined };
 }
 
-type Goal = ThreadNowItem & { readonly presentation?: ProviderGoalPresentation };
+export type Goal = ThreadNowItem & { readonly presentation?: ProviderGoalPresentation };
 
 export function ComposerGoal({ goal }: { goal: Goal | null }) {
-  const gt = useGT();
   if (!goal?.presentation) return null;
   const { title, objective, usage } = goal.presentation;
   return (
-    <div data-activity="frame" data-composer-goal="" className="min-w-0">
-      <div data-activity="summary">
-        <Popover>
-          <PopoverTrigger data-activity="main" openOnHover>
-            {goal.icon}
-            <span className="truncate">{title}</span>
-          </PopoverTrigger>
-          <PopoverPopup side="top" width="md" padding="compact" aria-label={gt`Goal objective`}>
-            <p className="whitespace-pre-wrap wrap-anywhere text-sm">{objective}</p>
-            {usage ? <p className="mt-2 text-xs text-muted-foreground">{usage}</p> : null}
-          </PopoverPopup>
-        </Popover>
+    <div data-composer-goal="" className="flex min-w-0 flex-col gap-1 px-1 py-1">
+      <div data-activity="process">
+        {goal.icon}
+        <span className="font-medium">{title}</span>
         {goal.actions ? <span data-activity="controls">{goal.actions}</span> : null}
       </div>
+      <p dir="auto" className="whitespace-pre-wrap wrap-anywhere text-sm">
+        {objective}
+      </p>
+      {usage ? <p className="text-xs text-muted-foreground">{usage}</p> : null}
     </div>
   );
 }

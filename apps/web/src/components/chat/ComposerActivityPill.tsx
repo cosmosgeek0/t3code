@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { deriveTimelineEntriesFromVisibleTurnItems } from "~/session-logic";
-import { ComposerGoal } from "./ComposerGoal";
+import { ComposerGoal, type Goal } from "./ComposerGoal";
 import { turnDetail } from "./turnDetailAnnouncement";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { useHiddenThreadKeys, useQuietThreadVisibleTurnItems } from "~/state/entities";
@@ -75,7 +75,7 @@ export interface ComposerActivity {
   working: boolean;
   compacting: boolean;
   startedAt: string | null;
-  goal: ThreadNowItem | null;
+  goal: Goal | null;
   /** The pill reads the rows itself, so a tool update renders the pill and not the chat screen. */
   threadRef: ScopedThreadRef | null;
   workspaceRoot: string | undefined;
@@ -204,8 +204,10 @@ export function ComposerActivityPill(activity: ComposerActivity) {
       : null;
   const key = attention?.id ?? runId ?? work?.id ?? "active";
   const [toggle, setToggle] = useState<{ key: string; open: boolean } | null>(null);
-  const detail = !!(step || tasksLabel || status || command || agents.length || totals);
-  const open = detail && (toggle?.key === key ? toggle.open : !!attention);
+  const [hovered, setHovered] = useState(false);
+  const detail = !!(goal || step || tasksLabel || status || command || agents.length || totals);
+  const pinned = toggle?.key === key ? toggle.open : !!attention;
+  const open = detail && (pinned || (hovered && !!goal));
   const frameRef = useRef<HTMLDivElement>(null);
   const closesOnOutsidePress = open && !attention;
   const closeOnOutsidePress = useEffectEvent((event: PointerEvent) => {
@@ -213,6 +215,7 @@ export function ComposerActivityPill(activity: ComposerActivity) {
     if (!(target instanceof Element) || frameRef.current?.contains(target)) return;
     // Its own menus and tooltips render in portals.
     if (target.closest("[data-base-ui-portal]")) return;
+    setHovered(false);
     setToggle({ key, open: false });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for presses outside the open panel
@@ -228,7 +231,9 @@ export function ComposerActivityPill(activity: ComposerActivity) {
     runningAgents > 0 && !current ? waitingOnSubagentsLabel(runningAgents, m) : gt`Working`;
   const fileLabel =
     totals?.count === 1 ? gt`1 file changed` : gt`${{ count: totals?.count ?? 0 }} files changed`;
-  const label = status?.title ?? (activity.compacting ? task : fallback);
+  const label = busy
+    ? (status?.title ?? (activity.compacting ? task : fallback))
+    : goal?.presentation?.title;
   const elapsed =
     (activity.working || activity.compacting) && started !== null && Number.isFinite(started) ? (
       <ActivityTime start={started} environmentId={activity.environmentId} />
@@ -236,6 +241,7 @@ export function ComposerActivityPill(activity: ComposerActivity) {
   const listedAgents = agents;
   const activityRows = (
     <>
+      <ComposerGoal goal={goal} />
       <ThreadNow attention={attention} work={work} goal={null} />
       {tasksLabel && (
         <div data-activity="command">
@@ -333,61 +339,69 @@ export function ComposerActivityPill(activity: ComposerActivity) {
   const scrollTitle = [gt`Scroll to end`, scroll?.summary].filter(Boolean).join(" · ");
   return (
     <div data-activity="anchor" data-composer-status="" data-reserve-space="">
-      {busy && (
-        <div ref={frameRef} data-activity="frame" data-expanded={open}>
-          <div
-            ref={measurePill}
-            data-activity="inner"
-            style={{
-              width: !open
-                ? "max-content"
-                : status
-                  ? "min(460px,100cqi)"
-                  : command
-                    ? "min(352px,100cqi)"
-                    : "min(308px,100cqi)",
-            }}
-          >
-            {open && <div data-activity="details">{activityRows}</div>}
-            <div data-activity="summary" data-paired={scroll ? "" : undefined}>
-              <button
-                type="button"
-                data-activity="main"
-                disabled={!detail}
-                aria-expanded={detail ? open : undefined}
-                onClick={() => setToggle({ key, open: !open })}
-              >
-                {attention ? attention.icon : <ActivitySpinner />}
-                <span
-                  key={typeof label === "string" ? label : status?.id}
-                  aria-live={attention ? "polite" : undefined}
-                  className="max-w-72 truncate"
-                >
-                  {step && !open && label === fallback ? (
-                    <SustainedStep key={runId + ":" + step} step={step} fallback={fallback} />
-                  ) : (
-                    label
-                  )}
-                </span>
-                {elapsed}
-              </button>
-            </div>
-          </div>
-          {scroll && (
+      <div
+        ref={frameRef}
+        data-activity="frame"
+        data-expanded={open}
+        onPointerEnter={(event) => {
+          if (goal && event.pointerType === "mouse") setHovered(true);
+        }}
+        onPointerLeave={() => setHovered(false)}
+      >
+        <div
+          ref={measurePill}
+          data-activity="inner"
+          style={{
+            width: !open
+              ? "max-content"
+              : status || goal
+                ? "min(460px,100cqi)"
+                : command
+                  ? "min(352px,100cqi)"
+                  : "min(308px,100cqi)",
+          }}
+        >
+          <div data-activity="summary" data-paired={scroll ? "" : undefined}>
             <button
               type="button"
-              aria-label={scrollTitle}
-              data-scroll-to-end="true"
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={scroll.onClick}
-              data-activity="arrow"
+              data-activity="main"
+              disabled={!detail}
+              aria-expanded={detail ? open : undefined}
+              onClick={() => {
+                setHovered(false);
+                setToggle({ key, open: !pinned });
+              }}
             >
-              <ArrowDownIcon />
+              {!busy ? goal?.icon : attention ? attention.icon : <ActivitySpinner />}
+              <span
+                key={typeof label === "string" ? label : status?.id}
+                aria-live={attention ? "polite" : undefined}
+                className="max-w-72 truncate"
+              >
+                {step && !open && label === fallback ? (
+                  <SustainedStep key={runId + ":" + step} step={step} fallback={fallback} />
+                ) : (
+                  label
+                )}
+              </span>
+              {elapsed}
             </button>
-          )}
+          </div>
+          {open && <div data-activity="details">{activityRows}</div>}
         </div>
-      )}
-      <ComposerGoal goal={goal} />
+        {scroll && (
+          <button
+            type="button"
+            aria-label={scrollTitle}
+            data-scroll-to-end="true"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={scroll.onClick}
+            data-activity="arrow"
+          >
+            <ArrowDownIcon />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
