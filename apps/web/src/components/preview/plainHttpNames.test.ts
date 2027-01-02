@@ -7,6 +7,8 @@ it("opens the home bug bounty names over plain http and leaves everything else a
   NodeAssert.equal(typedAddress("bug.local"), "http://bug.local");
   NodeAssert.equal(typedAddress("bugbounty.local"), "http://bugbounty.local");
   NodeAssert.equal(typedAddress("bug.bounty.local"), "http://bug.bounty.local");
+  NodeAssert.equal(typedAddress("cloud.local"), "http://cloud.local");
+  NodeAssert.equal(typedAddress("cloud.local/jobs"), "http://cloud.local/jobs");
   NodeAssert.equal(
     typedAddress(" Bounty.local/reports?open=1 "),
     "http://Bounty.local/reports?open=1",
