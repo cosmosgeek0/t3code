@@ -161,7 +161,10 @@ export class EmberDictation {
         this.failed,
       );
       this.enabled = target.readContext().clientSettings.speechStreaming;
-      this.changed("", { committed: take?.checkpoint?.text ?? take?.nativeText ?? "", tentative: "" });
+      this.changed("", {
+        committed: take?.checkpoint?.text ?? take?.nativeText ?? "",
+        tentative: "",
+      });
       return;
     }
     const current = this.current;
@@ -244,9 +247,8 @@ export class EmberDictation {
   }
 
   async recover(take: SavedTake, session: VoiceInputSession, target: VoiceInputTarget) {
+    if (this.next || this.current) return;
     if (
-      this.next ||
-      this.current ||
       !target.recoverable ||
       target.attachRecording ||
       target.ownerKey !== take.owner ||

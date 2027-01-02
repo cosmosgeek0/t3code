@@ -354,9 +354,7 @@ it("resumes from the saved audio offset after closing mid-phrase, with no re-upl
   await session.start(editor(owner).target);
   phrase(audio, 1);
   phrase(audio, 2);
-  await vi.waitFor(() =>
-    expect(session.dictation.read().preview.committed).toBe("part1 part2"),
-  );
+  await vi.waitFor(() => expect(session.dictation.read().preview.committed).toBe("part1 part2"));
   for (let i = 0; i < 18; ++i) audio.feed(103 / 256);
   session.dispose();
   const [take] = await savedTakes(owner);
@@ -369,4 +367,68 @@ it("resumes from the saved audio offset after closing mid-phrase, with no re-upl
   expect(draft.commits).toEqual(["part1 part2 part3"]);
   expect(audio.microphone).toHaveBeenCalledOnce();
   await vi.waitFor(async () => expect(await savedTakes(owner)).toEqual([]));
+});
+
+// A throwaway, same-origin test document owns the recording and its IndexedDB connection.
+// Replacing the document destroys its JS state without running our session's dispose path.
+it("recovers ten minutes in a fresh document with the next phrase interrupted", async () => {
+  const frame = document.createElement("iframe");
+  const owner = randomUUID();
+  const speech = async (pcm: Float32Array) => "p" + (pcm[0]! * 256 - 100);
+  using audio = audioSource(speech);
+  const load = async () => {
+    const loaded = Promise.withResolvers<void>();
+    frame.addEventListener("load", () => loaded.resolve(), { once: true });
+    frame.srcdoc = "<script>window.openSpeech = (name) => import(name)</script>";
+    if (!frame.isConnected) document.body.append(frame);
+    await loaded.promise;
+    const scope = frame.contentWindow as Window & {
+      openSpeech(name: string): Promise<typeof import("./emberDictation")>;
+    };
+    const module = new URL("emberDictation.ts", import.meta.url);
+    return scope.openSpeech(module.href);
+  };
+
+  try {
+    const original = await load();
+    const recording = new original.EmberDictation(audio.grantId, () => true);
+    const draft = editor(owner);
+    recording.transition({ phase: "preparing", error: null, errorAction: null }, draft.target);
+    const abort = new AbortController();
+    recording.prepare(
+      {
+        locale: "en",
+        transcribe: async (uri) => speech(new Float32Array(await (await fetch(uri)).arrayBuffer())),
+      },
+      [],
+      abort.signal,
+      true,
+    );
+    const expected = Array.from({ length: 101 }, (_, i) => "p" + (i + 1));
+    const recognized = Promise.withResolvers<void>();
+    const unsubscribe = recording.subscribe(() => {
+      if (recording.read().preview.committed.endsWith("p100")) recognized.resolve();
+    });
+    for (let n = 1; n <= 100; n++) {
+      for (let i = 0; i < 60; i++) {
+        recording.capture(new Float32Array(1_600).fill(i < 56 ? (100 + n) / 256 : 0));
+      }
+    }
+    await recognized.promise;
+    unsubscribe();
+    for (let i = 0; i < 10; i++) recording.capture(new Float32Array(1_600).fill(201 / 256));
+    const [saved] = await savedTakes(owner);
+    expect(saved!.checkpoint?.through).toBe(600 * 16_000);
+    expect(saved!.samples).toBe(601 * 16_000);
+    const current = await load();
+    expect(current.EmberDictation).not.toBe(original.EmberDictation);
+    const reopened = audio.open();
+    const composer = editor(owner);
+    await reopened.dictation.recover(saved!, reopened, composer.target);
+    expect(composer.commits).toEqual([expected.join(" ")]);
+    expect(audio.microphone).not.toHaveBeenCalled();
+    await vi.waitFor(async () => expect(await savedTakes(owner)).toEqual([]));
+  } finally {
+    frame.remove();
+  }
 });
