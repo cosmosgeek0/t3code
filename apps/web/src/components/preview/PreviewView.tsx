@@ -1274,6 +1274,8 @@ export function PreviewView({
         ) : null}
         {showEmptyState && previewBridge && visible && (
           <BrowserMachines
+            key={runtimeTabId}
+            threadRef={threadRef}
             disabled={serverInputDisabled}
             onOpen={(next) => void handleOpenServerUrl(next)}
           />
