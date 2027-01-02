@@ -82,6 +82,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | Official file (under `apps/web/src`)               | Our lines | What they do                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `components/chat/TimelineUserMessageRow.tsx` | 4 | Offer Share last on the owner’s sent messages, using visible text only. |
+| `browser/HostedBrowserWebview.tsx` | 3 | Import, attach and detach the local USB security key client. |
 | `components/chat/AssistantSelectionMenu.tsx` | 3 | Accept and render the optional Share action. |
 | `components/chat/AssistantSelectionToolbar.tsx` | 4 | Pass the exact selection and the owning viewport. |
 | `appInit.tsx`                                      | 1         | Loads `interfaceUpdate.ts` at startup, which keeps the interface matched to T3.                                                                                                                                                                                                                                                                                                 |
@@ -141,6 +142,15 @@ until official T3 has them. They change official lines in place and are listed b
 the same lines: if official now fixes the same problem, take official's lines and remove the
 file from the list; if not, put our fix back on top of the new official lines and keep its test
 passing. Read the fix's commit message on `BRANCH` to know what it is for.
+
+## Optional USB security key
+
+Our code is in `apps/web/src/browser/securityKey*` and `ember/security_key.py`. Keep the
+per-user helper separate from the interface updater. Only a Mac with the helper installed
+offers this extra choice. Preserve the trusted host origin, focus and navigation checks.
+Never pass a PIN, key state or the local channel secret into a guest, terminal input or log.
+Run the separate tests in `custom-check.yml`, including the stand-in browser and USB tests.
+See `ember/SECURITY-KEY.md` for installation, the manual test and removal.
 
 ## 1. Set up
 

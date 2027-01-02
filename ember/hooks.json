@@ -7,6 +7,11 @@
       "feature": "Offer Share last on sent messages using their visible plain text"
     },
     {
+      "file": "apps/web/src/browser/HostedBrowserWebview.tsx",
+      "lines": 3,
+      "feature": "Attach the optional Mac USB security key client to the active desktop webview"
+    },
+    {
       "file": "apps/web/src/components/chat/AssistantSelectionMenu.tsx",
       "lines": 3,
       "feature": "Show Share in the existing selection menu"

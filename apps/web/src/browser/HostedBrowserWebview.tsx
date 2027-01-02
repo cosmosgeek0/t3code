@@ -15,6 +15,7 @@ import { useClientSettingsHydrated } from "~/hooks/useSettings";
 import { useViewportSize } from "~/hooks/useViewportSize";
 import { cn } from "~/lib/utils";
 
+import { attachSecurityKey } from "./securityKey";
 import { leaveBrowserSurface } from "./browserSurfaceFocus";
 import {
   browserSurfaceElementId,
@@ -249,6 +250,7 @@ export function HostedBrowserWebview(props: {
       remountCrashedWebview();
       return true;
     });
+    const detachSecurityKey = attachSecurityKey(webview, () => reportedShown());
     webview.addEventListener("did-attach", register);
     webview.addEventListener("dom-ready", register);
     webview.addEventListener("render-process-gone", recoverGuest);
@@ -260,6 +262,7 @@ export function HostedBrowserWebview(props: {
       disposed = true;
       unsubscribeState();
       guestRequests.delete(runtimeTabId);
+      detachSecurityKey();
       webview.removeEventListener("did-attach", register);
       webview.removeEventListener("dom-ready", register);
       webview.removeEventListener("render-process-gone", recoverGuest);
