@@ -1,183 +1,182 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import { hostReportsMoveBlockers, threadCanMoveNow } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  hostReportsMoveBlockers,
+  threadCanMoveNow,
+  threadCanChangeProject,
+} from "@t3tools/client-runtime/state/peerLinks";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { T, useGT } from "gt-react";
-import { CheckIcon, FileIcon, MonitorIcon, PaperclipIcon } from "lucide-react";
-import type { ReactNode } from "react";
-
-import { useAddProjectTargets } from "~/hooks/useAddProjectTargets";
-import { useEnvironments } from "~/state/environments";
-import { offersLinkedEnvironmentsAtom, peerLinkEnvironment } from "~/state/peerLinks";
-import { useEnvironmentQuery } from "~/state/query";
-import { canMoveThreadsAtom, openThreadHandoffDialog } from "~/state/threadHandoff";
-import { openAddProjectToMachine } from "../AddProjectToMachineDialog";
-import type { EnvironmentOption } from "../BranchToolbar.logic";
-import { Button } from "../ui/button";
+import { useGT } from "gt-react";
+import { FolderIcon, MonitorIcon } from "lucide-react";
+import { type ComponentProps, useState } from "react";
+import type { DraftId } from "~/composerDraftStore";
 import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "../ui/menu";
-import { composerFloatingLayerProps } from "./composerEventScope";
-import { draftChoices, moveAction } from "./machineChoice";
+  RuntimeModeLimitsTargetContext,
+  type RuntimeModeLimitsTarget,
+} from "~/state/runtimeModeLimits";
+import { useEnvironments } from "~/state/environments";
+import { canMoveThreadsAtom, openThreadHandoffDialog } from "~/state/threadHandoff";
+import { canMoveThreadWorkspaceAtom, openThreadWorkspaceDialog } from "~/state/threadWorkspace";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ComposerControl } from "./ComposerControl";
+import { ComposerFooterModeControls } from "./ComposerFooterControls";
+import { WorkFolderPicker } from "./WorkFolderPicker";
+import { moveAction } from "./machineChoice";
 
-interface DraftHosts {
+export interface MachineChoice {
   project: EnvironmentProject | null;
-  options: readonly EnvironmentOption[];
-  change: (id: EnvironmentId) => void;
-}
-
-export function draftHosts(
-  project: EnvironmentProject | null,
-  options: readonly EnvironmentOption[],
-  change: (id: EnvironmentId) => void,
-): DraftHosts {
-  return { project, options, change };
-}
-
-export interface MachineChoice extends DraftHosts {
+  draftId: DraftId | null;
   shell: EnvironmentThreadShell | null;
   hasActiveSubagents: boolean;
   locked: boolean;
-  draft: boolean;
 }
 
-export function machineMenu(
-  hosts: DraftHosts,
+export function workMenu(
+  project: EnvironmentProject | null,
+  draftId: DraftId | null,
   shell: EnvironmentThreadShell | null,
   hasActiveSubagents: boolean,
   locked: boolean,
-  route: "draft" | "server",
 ): MachineChoice {
-  return { ...hosts, shell, hasActiveSubagents, locked, draft: route === "draft" };
+  return { project, draftId, shell, hasActiveSubagents, locked };
 }
 
-export function machineItem(
+type Access = ComponentProps<typeof ComposerFooterModeControls>;
+
+export function accessFor(
+  runtimeMode: Access["runtimeMode"],
+  runtimeModeOptions: Access["runtimeModeOptions"],
+) {
+  return (
+    onRuntimeModeChange: Access["onRuntimeModeChange"],
+    target: RuntimeModeLimitsTarget | null,
+  ) => (
+    <RuntimeModeLimitsTargetContext value={target}>
+      <ComposerFooterModeControls
+        size="xs"
+        runtimeMode={runtimeMode}
+        runtimeModeOptions={runtimeModeOptions}
+        onRuntimeModeChange={onRuntimeModeChange}
+      />
+    </RuntimeModeLimitsTargetContext>
+  );
+}
+
+export function workControls(
   choice: MachineChoice | undefined,
   thread: ScopedThreadRef,
-  busy: boolean,
+  modes: React.ReactNode,
 ) {
-  return choice ? <ComposerMachine choice={choice} thread={thread} busy={busy} /> : null;
+  return (busy: boolean) =>
+    choice ? (
+      <WorkControls key={thread.threadId} choice={choice} thread={thread} busy={busy}>
+        {modes}
+      </WorkControls>
+    ) : null;
 }
 
-function ComposerMachine({
+function WorkControls({
   choice,
   thread,
   busy,
+  children,
 }: {
   choice: MachineChoice;
   thread: ScopedThreadRef;
   busy: boolean;
+  children: React.ReactNode;
 }) {
   const gt = useGT();
+  const [picker, setPicker] = useState<"machine" | "folder" | null>(null);
   const { environments } = useEnvironments();
-  const current = environments.find((env) => env.environmentId === thread.environmentId);
+  const current = environments.find((e) => e.environmentId === thread.environmentId);
   const allowed = useAtomValue(canMoveThreadsAtom(thread.environmentId));
-  const { shell, draft, locked, hasActiveSubagents } = choice;
-  const machine = current?.label ?? thread.environmentId;
-  const waiting = shell?.source.handoffBlocked;
-  const reason = (() => {
-    if (current?.connection.phase !== "connected") return gt`Machine disconnected`;
-    if (hasActiveSubagents) return gt`Finish or stop subagents first`;
-    if (threadRuntimeIsActive(shell?.runtime) || waiting) {
-      return gt`Wait for the thread and queued runs to finish`;
-    }
-    if (busy) return gt`Finish the current operation first`;
-    if (draft) return locked ? gt`Workspace locked or secret attached` : null;
-    if (!allowed || !hostReportsMoveBlockers(current.serverConfig)) {
-      return gt`Check machine updates and link permissions`;
-    }
-    if (!shell || !threadCanMoveNow(shell)) return gt`This thread cannot move right now`;
-    return null;
-  })();
-  if (draft && reason === null) {
-    return (
-      <MenuSub>
-        <MenuSubTrigger>
-          <MonitorIcon />
-          <T>Machine</T>
-        </MenuSubTrigger>
-        <MenuSubPopup {...composerFloatingLayerProps}>
-          <DraftMachines choice={choice} id={thread.environmentId} />
-        </MenuSubPopup>
-      </MenuSub>
-    );
-  }
-  const open = moveAction(thread, reason, openThreadHandoffDialog);
+  const movable = useAtomValue(canMoveThreadWorkspaceAtom(thread.environmentId));
+  const { project, draftId, shell, hasActiveSubagents, locked } = choice;
+  const reason =
+    hasActiveSubagents ||
+    threadRuntimeIsActive(shell?.runtime) ||
+    shell?.source.handoffBlocked ||
+    busy
+      ? gt`Wait for this chat and its tasks to finish.`
+      : draftId && locked
+        ? gt`This workspace is locked or has a secret attached.`
+        : !draftId && current?.connection.phase !== "connected"
+          ? gt`Reconnect to this machine first.`
+          : null;
+  const machineReason =
+    reason ??
+    (!draftId &&
+    (!allowed ||
+      !current ||
+      !hostReportsMoveBlockers(current.serverConfig) ||
+      !shell ||
+      !threadCanMoveNow(shell))
+      ? gt`Check the machine link and permissions.`
+      : null);
+  const folderReason =
+    reason ??
+    (!draftId && (!movable || !shell || !threadCanChangeProject(shell))
+      ? gt`This chat cannot move to another folder right now.`
+      : null);
+  const machine = current?.label ?? gt`Machine`;
+  const folder =
+    project?.environmentId !== thread.environmentId
+      ? gt`Folder`
+      : project.isScratch
+        ? gt`Temporary`
+        : project.title;
+  const machineLabel = gt`Machine · ${{ machine }}`;
+  const folderLabel = gt`Folder · ${{ folder }}`;
+  const change = moveAction(thread, machineReason, openThreadHandoffDialog);
   return (
-    <MenuItem disabled={!open} onClick={open}>
-      <MonitorIcon />
-      <span className="flex max-w-64 flex-col">
-        <T>Machine…</T>
-        <span className="text-muted-foreground text-xs">
-          {reason ?? gt`Move from ${{ machine }}, then send`}
-        </span>
-      </span>
-    </MenuItem>
-  );
-}
-
-function DraftMachines({ choice, id }: { choice: MachineChoice; id: EnvironmentId }) {
-  const gt = useGT();
-  const { environments } = useEnvironments();
-  const { project, options, change } = choice;
-  const addable = useAddProjectTargets(project, options);
-  const offered = useAtomValue(offersLinkedEnvironmentsAtom(id));
-  const links = useEnvironmentQuery(
-    offered ? peerLinkEnvironment.list({ environmentId: id, input: {} }) : null,
-  );
-  const rows = draftChoices(
-    environments.map(({ environmentId, label, connection }) => ({
-      environmentId,
-      label,
-      connected: connection.phase === "connected",
-    })),
-    links.data?.links ?? [],
-    options,
-    addable,
-  );
-  const hints: Record<string, string> = {
-    add: gt`Add project…`,
-    offline: gt`Disconnected`,
-    missing: gt`Project unavailable`,
-    connect: gt`Connect in Settings first`,
-    unreachable: gt`Offline`,
-    expired: gt`Link expired`,
-  };
-  return (
-    <>
-      {rows.map(({ environmentId, label, action }) => (
-        <MenuItem
-          key={environmentId}
-          disabled={action !== "choose" && action !== "add"}
-          onClick={() => {
-            if (action === "choose") change(environmentId);
-            if (action === "add" && project) {
-              openAddProjectToMachine({
-                projectRef: scopeProjectRef(project.environmentId, project.id),
-                targetEnvironmentId: environmentId,
-              });
-            }
-          }}
+    <div className="@container flex min-w-0 items-center gap-1 px-2 pb-1 text-muted-foreground">
+      <SharedTooltipTrigger
+        render={<span className="inline-flex" />}
+        label={machineReason ?? machineLabel}
+      >
+        <ComposerControl
+          size="xs"
+          aria-label={machineLabel}
+          aria-description={machineReason ?? undefined}
+          disabled={!!machineReason}
+          onClick={draftId ? () => setPicker("machine") : change}
         >
-          {environmentId === id ? <CheckIcon /> : <MonitorIcon />}
-          <span className="max-w-48 truncate">{label}</span>
-          <span className="text-muted-foreground text-xs">{hints[action]}</span>
-        </MenuItem>
-      ))}
-      {links.error ? <MenuItem disabled>{links.error}</MenuItem> : null}
-    </>
+          <MonitorIcon />
+          <span className="hidden max-w-24 truncate @[25rem]:inline">{machine}</span>
+        </ComposerControl>
+      </SharedTooltipTrigger>
+      <SharedTooltipTrigger
+        render={<span className="inline-flex" />}
+        label={folderReason ?? folderLabel}
+      >
+        <ComposerControl
+          size="xs"
+          aria-label={folderLabel}
+          aria-description={folderReason ?? undefined}
+          disabled={!!folderReason}
+          onClick={() =>
+            draftId ? setPicker("folder") : openThreadWorkspaceDialog(thread, "project")
+          }
+        >
+          <FolderIcon />
+          <span className="hidden max-w-32 truncate @[25rem]:inline">{folder}</span>
+        </ComposerControl>
+      </SharedTooltipTrigger>
+      <div className="flex @max-[25rem]:[&_[data-composer-control-label]]:sr-only">{children}</div>
+      {picker && draftId && !reason && (
+        <WorkFolderPicker
+          draftId={draftId}
+          initialMachine={picker === "folder" ? thread.environmentId : null}
+          onClose={() => setPicker(null)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -203,25 +202,5 @@ export function OtherMachines({
         );
       })}
     </>
-  );
-}
-
-// T3 normally skips the menu entirely when only the file picker is available.
-export function filesMenu(machine: ReactNode, pick: () => void, label: string) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} />}
-      >
-        <PaperclipIcon />
-      </MenuTrigger>
-      <MenuPopup align="start" {...composerFloatingLayerProps}>
-        <MenuItem onClick={pick}>
-          <FileIcon />
-          <T>Files…</T>
-        </MenuItem>
-        {machine}
-      </MenuPopup>
-    </Menu>
   );
 }

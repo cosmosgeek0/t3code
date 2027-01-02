@@ -1,3 +1,4 @@
+import { offerWorkFolderPicker } from "./workFolderBus";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
 
@@ -25,6 +26,7 @@ export interface CommandPaletteOpenDetail {
 export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void {
   // With no palette on screen (e.g. /pair) the request is dropped; kept in the
   // store, it would pop a stale palette once the app shell mounts.
+  if (offerWorkFolderPicker(detail.open)) return;
   if (!isCommandPaletteMounted()) return;
   if (detail.open === "new-thread-in") {
     dispatchCommandPalette({ _tag: "OpenNewThreadIn" });

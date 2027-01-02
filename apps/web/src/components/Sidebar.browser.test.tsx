@@ -148,7 +148,9 @@ describe("sidebar header new thread", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: "Home", exact: true }));
-    await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/"));
+    await expect.element(page.getByText("Choose a machine")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText("Choose a machine")).not.toBeInTheDocument();
     expect(openCommandPalette).not.toHaveBeenCalled();
     expect(startThread).not.toHaveBeenCalled();
     vi.mocked(openCommandPalette).mockClear();

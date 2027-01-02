@@ -1,4 +1,4 @@
-import { machineItem, type MachineChoice } from "./ComposerMachine";
+import { accessFor, workControls, type MachineChoice } from "./ComposerMachine";
 import { createStore } from "zustand";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
@@ -5153,11 +5153,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
-  const machineBusy = isSendBusy || !canOperateThread || requiresSelections || isSendDisabled;
+  const access = accessFor(compatibleRuntimeMode, compatibleRuntimeModeOptions);
+  const modes = access(handleRuntimeModeChange, runtimeModeLimitsFor);
+  const work = workControls(props.machineChoice, routeThreadRef, modes);
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
-        machine={machineItem(props.machineChoice, routeThreadRef, machineBusy)}
         onOpenPicker={() => composerAttachInputRef.current?.click()}
         onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
         onAddSecret={
@@ -5645,6 +5646,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               message={providerInputSubmissionError?.message ?? composerSubmissionError}
             />
 
+            {work(isSendBusy || phase === "running" || requiresSelections)}
             {isComposerCollapsedMobile &&
             speechInput.state.phase === "idle" &&
             // A model download reports in this footer, and its failure opens the setup dialog from it.
