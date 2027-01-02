@@ -63,7 +63,8 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 **Our own files** can be changed freely. They are everything in `ember/` (including `gpu_sampler.py` and `test_gpu_sampler.py`), the two
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
-`speech/chatGpt*.ts`, `speech/ember*.ts`, `speech/emberDictation*.tsx`, `components/settings/ChatGpt*.tsx`,
+`speech/emberDictation*.tsx`,
+`speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
