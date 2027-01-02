@@ -61,7 +61,7 @@ it.each(["local", "remote"])("opens a dialog then one kept tab in a %s chat", as
   const path = (host === "local" ? "" : "local:") + "/Users/test/.agents/AGENTS.md";
   useRightPanelStore.getState().openBrowser(ref, "browser");
   await using screen = await footer(`/${host}/chat`);
-  await using dialog = await render(
+  await using _dialog = await render(
     <AppAtomRegistryProvider>
       <FilePreviewDialogHost
         threadRef={ref}
