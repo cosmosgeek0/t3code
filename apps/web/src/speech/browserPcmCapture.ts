@@ -1,3 +1,4 @@
+import type { EmberDictation } from "./emberDictation";
 import {
   VoiceTranscriptionError,
   type PreparedVoiceTranscription,
@@ -27,6 +28,7 @@ type PreparedBrowserTranscription = PreparedVoiceTranscription & {
 
 export function createBrowserPcmCapture(
   input: {
+    readonly dictation?: EmberDictation;
     readonly getMicrophoneId: () => string | Promise<string>;
     readonly onLevel: (level: number) => void;
     readonly onError: (failure: VoiceInputFailure) => void;
@@ -93,6 +95,7 @@ export function createBrowserPcmCapture(
       if (recordingUri) URL.revokeObjectURL(recordingUri);
       recordingUri = null;
       chunks = [];
+      if (input.dictation?.replaying) return saveRecording(await input.dictation.replay(signal));
       const microphoneId = await input.getMicrophoneId();
       captureSignal.throwIfAborted();
       const captured = await new Promise<MediaStream>((resolve, reject) => {
@@ -172,6 +175,7 @@ export function createBrowserPcmCapture(
             return;
           }
           if (data === "stopped") {
+            void input.dictation?.flush();
             stopped?.resolve();
             return;
           }
@@ -181,6 +185,7 @@ export function createBrowserPcmCapture(
           }
           // Kept while streaming too, so a failed stream still leaves the recording to send.
           chunks.push(data);
+          input.dictation?.capture(data);
           feed?.(data);
         };
         node.onprocessorerror = () => {
@@ -249,6 +254,7 @@ export function createBrowserPcmCapture(
       prepare: async (options: VoiceTranscriptionOptions): Promise<PreparedVoiceTranscription> => {
         signal = options.signal;
         let acceptingAudio = true;
+        if (input.dictation?.replaying) acceptingAudio = false;
         stopAcceptingAudio = () => {
           acceptingAudio = false;
         };
@@ -259,6 +265,7 @@ export function createBrowserPcmCapture(
         let streaming: VoiceStreamingSession | undefined;
         let destination: PreparedBrowserTranscription | undefined;
         const pending = prepare(options, canStream, recording.promise)
+          .then((p) => input.dictation?.prepare(p, chunks, options.signal, canStream()) ?? p)
           .then((prepared) => {
             destination = prepared;
             if (canStream() && prepared.streaming) {

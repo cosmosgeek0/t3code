@@ -63,6 +63,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 **Our own files** can be changed freely. They are everything in `ember/` (including `gpu_sampler.py` and `test_gpu_sampler.py`), the two
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
+`speech/emberDictation*.tsx`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/settings/CodexCompactionSetting*.tsx`, `components/settings/codexCompaction*.ts`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
@@ -102,7 +103,12 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
 | `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
 | `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
-| `components/chat/ChatComposer.tsx` | 5 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. |
+| `speech/browserVoiceInput.ts` | 3 | Transcribe at pauses for destinations without native streaming. |
+| `speech/browserPcmCapture.ts` | 7 | Save incoming dictation audio and recover without opening the microphone. |
+| `speech/voiceInputSession.ts` | 9 | Tie dictation recovery to its recording and the original audio permission. |
+| `speech/useEnvironmentSpeechInput.ts` | 4 | Connect recovery and streaming previews only to the original composer draft. |
+| `composerDraftStore.ts` | 2 | Flush a dictated draft before deleting its recovery audio. |
+| `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. Offer recovery inside the composer. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 | `components/settings/ProviderInstanceDetail.tsx` | 6 | Import the Codex threshold row and show it after the CLI launch fields, before environment variables. |
@@ -135,6 +141,20 @@ until official T3 has them. They change official lines in place and are listed b
 the same lines: if official now fixes the same problem, take official's lines and remove the
 file from the list; if not, put our fix back on top of the new official lines and keep its test
 passing. Read the fix's commit message on `BRANCH` to know what it is for.
+
+## Dictation
+
+Keep the live text inside the composer and separate from the editable draft until T3 inserts
+the result. Native streams report committed and tentative words. For batch providers, each
+request covers a separate span of the recording. Recovery saves the last accepted sample,
+so a retry sends only the missing audio. Streaming off keeps the original single request.
+
+The browser keeps unfinished takes in IndexedDB, tied to their draft and audio permission.
+It saves a page roughly every half second. A crash may lose the last unflushed samples.
+The browser drops the audio after a saved draft, cancellation or confirmed discard.
+On opening the database it prunes abandoned takes older than a day. Never send a recovered
+take automatically. Leave the user's T3 window alone and test with generated speech input
+in `speech/emberDictation.browser.test.tsx` on GitHub.
 
 ## 1. Set up
 
