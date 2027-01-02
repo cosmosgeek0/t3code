@@ -1,18 +1,33 @@
 import { RegistryProvider } from "@effect/atom-react";
-import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import { expect, it, vi } from "vite-plus/test";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
-import { agentRulesFileAtom, type RulesFile } from "./AgentRulesFile";
+import { agentRulesFileAtom, rulesProjectAtom, useRulesTabProps } from "./AgentRulesFile";
 import { SidebarChromeFooter } from "./SidebarChrome";
 
-function footer(file: RulesFile | null) {
-  return render(
-    <RegistryProvider initialValues={[[agentRulesFileAtom, file]]}>
+const project = {
+  environmentId: EnvironmentId.make("local"),
+  cwd: "/Users/test/.agents",
+  projectId: ProjectId.make("agents"),
+  projectName: "Agents",
+};
+
+function footer(path: string, available = true) {
+  const root = createRootRoute({
+    component: () => (
       <SidebarProvider>
         <SharedTooltipProvider>
           <Sidebar collapsible="none">
@@ -20,82 +35,69 @@ function footer(file: RulesFile | null) {
           </Sidebar>
         </SharedTooltipProvider>
       </SidebarProvider>
+    ),
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      createRoute({ getParentRoute: () => root, path: "/" }),
+      createRoute({ getParentRoute: () => root, path: "/$environmentId/$threadId" }),
+    ]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+    disableGlobalCatchBoundary: true,
+  });
+  return render(
+    <RegistryProvider initialValues={[[agentRulesFileAtom, available ? project : null]]}>
+      <RouterProvider router={router} />
     </RegistryProvider>,
+    { router: false },
   );
 }
 
-const button = (name: string) => page.getByRole("button", { name, exact: true });
-const editor = () => page.getByRole("textbox", { name: "Agent rules" });
-
-it("opens the last footer icon and saves exactly the edited text", async () => {
-  const write = vi.fn<RulesFile["write"]>().mockResolvedValue("saved");
-  const read = vi.fn().mockResolvedValueOnce("probe").mockResolvedValue("# Rules\n");
-  await using screen = await footer({ read, write });
+it.each(["local", "remote"])("opens one kept rules tab in a %s chat", async (host) => {
+  const ref = { environmentId: EnvironmentId.make(host), threadId: ThreadId.make("chat") };
+  const state = () => selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
+  const path = (host === "local" ? "" : "local:") + "/Users/test/.agents/AGENTS.md";
+  useRightPanelStore.getState().openBrowser(ref, "browser");
+  await using screen = await footer(`/${host}/chat`);
   const trigger = screen.getByRole("button", { name: "Agent rules" });
   await expect.element(trigger).toBeVisible();
-  const menu = trigger.element().closest('[data-slot="sidebar-menu"]');
-  expect(menu?.closest('[data-slot="sidebar-footer"]')).toBeTruthy();
+  expect(trigger.element().closest('[data-slot="sidebar-footer"]')).toBeTruthy();
   const previous = trigger.element().closest("li")?.previousElementSibling;
   expect(previous?.querySelector("button")?.getAttribute("aria-label")).toBe("Wrapped 2026");
   await trigger.click();
-  await expect.element(editor()).toHaveValue("# Rules\n");
-  const edited = "  # Rules\n\nUse café ☕  \n";
-  await editor().fill(edited);
-  await button("Save").click();
-  await expect.element(page.getByText(/^Last saved at/)).toBeVisible();
-  expect(write).toHaveBeenCalledExactlyOnceWith({
-    contents: edited,
-    ifRevisions: [fileContentRevision("# Rules\n")],
+  expect(state().isOpen).toBe(true);
+  expect(state().activeSurfaceId).toBe(`file:${path}`);
+  const file = state().surfaces.find((entry) => entry.kind === "file");
+  if (!file) throw new Error("Missing file tab");
+  expect(file.relativePath).toBe(path);
+  expect(file.tabMode).not.toBe("preview");
+  useRightPanelStore.getState().openBrowser(ref, "browser");
+  expect(state().activeSurfaceId).not.toBe(file.id);
+  await trigger.click();
+  expect(state().activeSurfaceId).toBe(file.id);
+  expect(state().surfaces).toHaveLength(2);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  function Target() {
+    const props = useRulesTabProps(file!, ref.environmentId, () => {});
+    return <output>{JSON.stringify(props)}</output>;
+  }
+  await using target = await render(
+    <RegistryProvider initialValues={[[rulesProjectAtom, project]]}>
+      <Target />
+    </RegistryProvider>,
+  );
+  expect(JSON.parse(target.container.textContent ?? "")).toEqual({
+    ...project,
+    relativePath: "AGENTS.md",
   });
-  await editor().fill("unsaved");
-  await button("Close agent rules").click();
-  await button("Keep editing").click();
-  await expect.element(editor()).toHaveValue("unsaved");
 });
 
-it("keeps both versions until the user loads the newer one", async () => {
-  let disk = "first";
-  const file: RulesFile = {
-    read: async () => disk,
-    async write({ contents, ifRevisions }) {
-      if (!ifRevisions.includes(fileContentRevision(disk))) return "changed";
-      disk = contents;
-      return "saved";
-    },
-  };
-  await using screen = await footer(file);
-  await screen.getByRole("button", { name: "Agent rules" }).click();
-  await expect.element(editor()).toHaveValue("first");
-  await editor().fill("mine");
-  disk = "theirs";
-  await button("Save").click();
-  await expect.element(page.getByText(/The file changed on disk/)).toBeVisible();
-  expect(disk).toBe("theirs");
-  await expect.element(editor()).toHaveValue("mine");
-  await button("Load newer text").click();
-  await expect.element(editor()).toHaveValue("theirs");
-});
-
-it("explains a read failure after the file was available", async () => {
-  const read = vi.fn().mockResolvedValueOnce("probe").mockResolvedValue(null);
-  await using screen = await footer({ read, write: vi.fn() });
-  await screen.getByRole("button", { name: "Agent rules" }).click();
-  await expect.element(page.getByText("Could not read the agent rules.")).toBeVisible();
-  await expect.element(button("Try again")).toBeVisible();
-  await expect.element(button("Save")).toBeDisabled();
-});
-
-it("hides the button without local file access", async () => {
-  await using screen = await footer(null);
+it("hides Agent rules on the start screen", async () => {
+  await using screen = await footer("/");
   await expect.element(screen.getByRole("button", { name: "Agent rules" })).not.toBeInTheDocument();
 });
 
-it("keeps the draft after a failed save", async () => {
-  const file: RulesFile = { read: async () => "original", write: async () => "failed" };
-  await using screen = await footer(file);
-  await screen.getByRole("button", { name: "Agent rules" }).click();
-  await editor().fill("keep this");
-  await button("Save").click();
-  await expect.element(page.getByText(/Could not save the agent rules/)).toBeVisible();
-  await expect.element(editor()).toHaveValue("keep this");
+it("hides Agent rules without access to the local project", async () => {
+  await using screen = await footer("/local/chat", false);
+  await expect.element(screen.getByRole("button", { name: "Agent rules" })).not.toBeInTheDocument();
 });
