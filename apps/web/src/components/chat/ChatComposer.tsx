@@ -308,6 +308,7 @@ import {
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
+import { RefurnishRequests, type RespondToApproval } from "./RefurnishRequests";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import {
   type ComposerMenuHighlight,
@@ -596,6 +597,7 @@ export interface ChatComposerProps {
     readonly connection: EnvironmentConnectionPresentation;
   } | null;
 
+  onRespondToApproval?: RespondToApproval;
   activePendingApproval: PendingApproval | null;
   pendingApprovals: PendingApproval[];
   onHeldRequestIdsChange: (requestIds: ReadonlySet<string>) => void;
@@ -5289,6 +5291,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
+      <RefurnishRequests
+        parked={composerSuggestionsVisible || dictationLevelFloats || isStashMenuOpen}
+        approval={activePendingApproval}
+        onRespondToApproval={props.onRespondToApproval}
+        embedded={embedded}
+        pendingUserInputs={pendingUserInputs}
+        cwd={gitCwd ?? undefined}
+        threadRef={routeThreadRef}
+        disabled={!canOperateThread}
+        respondingRequestIds={
+          activePendingIsResponding && activePendingUserInput
+            ? [...respondingRequestIds, activePendingUserInput.requestId]
+            : respondingRequestIds
+        }
+        answers={activePendingDraftAnswers}
+        questionIndex={activePendingQuestionIndex}
+        onToggleOption={onSelectActivePendingUserInputOption}
+        onAdvance={onAdvanceActivePendingUserInput}
+        onDismiss={onDismissActivePendingUserInput}
+      />
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
