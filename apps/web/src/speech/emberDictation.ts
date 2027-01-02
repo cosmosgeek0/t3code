@@ -27,10 +27,14 @@ function stamp(text: string | undefined) {
 }
 
 export function mayRestore(take: SavedTake, target: () => VoiceInputTarget) {
-  if (take.beforeInsert === undefined) return true;
   if (take.beforeInsert === null) return false;
+  const complete = take.checkpoint?.through === take.samples ? take.checkpoint.text : "";
+  if (take.beforeInsert === undefined && !complete) return true;
   try {
-    return stamp(target().readDraft()?.text) === take.beforeInsert;
+    const text = target().readDraft()?.text;
+    // Older builds could retain a take after already inserting its entire result.
+    if (take.beforeInsert === undefined) return text !== undefined && !text.includes(complete);
+    return stamp(text) === take.beforeInsert;
   } catch {
     return false;
   }
@@ -250,23 +254,28 @@ export class EmberDictation {
   ) {
     const current = this.current;
     if (!current || !this.usesPhrases || prepared.streaming || signal.aborted) return prepared;
-    const phrases = new LiveTranscript(
-      prepared.transcribe,
-      () => current.info.checkpoint ?? { text: "", through: 0 },
-      (checkpoint) => {
-        if (this.current !== current) return;
-        current.saveText(checkpoint.text, checkpoint);
-        this.changed(undefined, { committed: checkpoint.text, tentative: "" });
-      },
-      signal,
-      !live,
-      () => {
-        if (this.current === current && !this.snapshot.warning) this.changed(PAUSED);
-      },
-    );
-    current.phrases = phrases;
-    if (live) for (const frame of frames) phrases.feed(frame);
-    return { ...prepared, transcribe: phrases.finish };
+    try {
+      const phrases = new LiveTranscript(
+        prepared.transcribe,
+        () => current.info.checkpoint ?? { text: "", through: 0 },
+        (checkpoint) => {
+          if (this.current !== current) return;
+          current.saveText(checkpoint.text, checkpoint);
+          this.changed(undefined, { committed: checkpoint.text, tentative: "" });
+        },
+        signal,
+        !live,
+        () => {
+          if (this.current === current && !this.snapshot.warning) this.changed(PAUSED);
+        },
+      );
+      current.phrases = phrases;
+      if (live) for (const frame of frames) phrases.feed(frame);
+      return { ...prepared, transcribe: phrases.finish };
+    } catch {
+      current.phrases = undefined;
+      return prepared;
+    }
   }
 
   capture(samples: Float32Array<ArrayBuffer>) {

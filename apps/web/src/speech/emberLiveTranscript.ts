@@ -58,6 +58,7 @@ class Phrases {
   private peak = 0;
   private tail: Promise<void> = Promise.resolve();
   private error: { cause: unknown } | undefined;
+  private providerRejected = false;
   private checkpoint: Checkpoint;
   private readonly recognize: Recognize;
   private readonly signal: AbortSignal;
@@ -114,8 +115,15 @@ class Phrases {
           const url = URL.createObjectURL(new Blob(frames, { type: "application/octet-stream" }));
           try {
             words = (await this.recognize(url, { signal: this.signal })).trim();
+          } catch (cause) {
+            this.providerRejected = true;
+            throw cause;
           } finally {
-            URL.revokeObjectURL(url);
+            try {
+              URL.revokeObjectURL(url);
+            } catch {
+              // Cleanup cannot invalidate an already recognized phrase.
+            }
           }
         }
         this.signal.throwIfAborted();
@@ -146,8 +154,10 @@ class Phrases {
     this.seal();
     await this.tail;
     this.signal.throwIfAborted();
-    if (this.error) throw this.error.cause;
-    return this.checkpoint.text;
+    // Only a real rejection from the recognizer should reach T3's Retry path.
+    // If constructing a clip failed, T3 still owns the original intact file.
+    if (this.error && this.providerRejected) throw this.error.cause;
+    return this.error ? null : this.checkpoint.text;
   }
 }
 
@@ -178,7 +188,7 @@ export class LiveTranscript {
   readonly finish = async (uri: string, { signal }: VoiceTranscriptionOptions) => {
     const live = this.live;
     this.live = undefined;
-    if (live) return live.finish();
+    if (live) return (await live.finish()) ?? this.recognize(uri, { signal });
     // Retries and reloads keep accepted text. Decode only the unfinished suffix.
     const checkpoint = this.progress();
     const response = await fetch(uri, { signal });
@@ -188,6 +198,6 @@ export class LiveTranscript {
     for (let i = checkpoint.through; i < samples.length; i += FRAME) {
       resume.feed(samples.subarray(i, i + FRAME));
     }
-    return resume.finish();
+    return (await resume.finish()) ?? this.recognize(uri, { signal });
   };
 }

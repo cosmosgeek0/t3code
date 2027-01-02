@@ -572,9 +572,11 @@ it.each([1, 100])("stops on existing chat text after %i phrases", async (count) 
   const session = audio.open();
   await session.start(chat.target);
   for (let n = 1; n <= count; n++) phrase(audio, n);
+  if (count === 100) audio.tail(528);
   await session.stop();
   expect(session.state.phase).toBe("idle");
-  expect(chat.commits).toEqual([chat.before + " spoken".repeat(count)]);
+  const expected = count === 100 ? 101 : count;
+  expect(chat.commits).toEqual([chat.before + " spoken".repeat(expected)]);
 });
 
 it("keeps a successful Stop when the stored chat prompt lags behind its editor", async () => {
@@ -636,7 +638,8 @@ it("treats the inline Tab suggestion as a placeholder, never a part of dictation
     />
   );
   await using screen = await render(view("", true));
-  await expect.element(screen.getByText(suggestion)).toBeVisible();
+  await expect.element(screen.getByRole("textbox")).toHaveAttribute("aria-placeholder", suggestion);
+  await expect.element(screen.getByText("Tab", { exact: true })).toBeVisible();
   const readDraft = () => ({
     text: ref.current!.readSnapshot().value,
     selection: ref.current!.readSelectionRange("dictation"),
@@ -670,4 +673,40 @@ it("keeps a successful result when the recovery check itself throws", async () =
   await session.dictation.recover(saved!, session, chat.target);
   expect(chat.commits).toEqual([chat.before + " once"]);
   await session.dictation.discard(saved!);
+});
+
+it("uses the intact recording when the browser cannot construct a preview clip", async () => {
+  using chat = existingChat();
+  const sizes: number[] = [];
+  using audio = audioSource(async (pcm) => {
+    sizes.push(pcm.length);
+    return "intact";
+  });
+  const session = audio.open();
+  await session.start(chat.target);
+  using _clip = vi.spyOn(URL, "createObjectURL").mockImplementationOnce(() => {
+    throw new Error("clip unavailable");
+  });
+  phrase(audio, 1);
+  await vi.waitFor(() => expect(session.dictation.read().warning).toContain("Still recording"));
+  phrase(audio, 2);
+  await session.stop();
+  expect(session.state.phase).toBe("idle");
+  expect(sizes).toEqual([192_000]);
+  expect(chat.commits).toEqual([chat.before + " intact"]);
+});
+
+it("keeps successful recognition and insertion independent of failed recovery storage", async () => {
+  using chat = existingChat();
+  using audio = audioSource(async () => "kept");
+  const session = audio.open();
+  await session.start(chat.target);
+  using _storage = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+    throw new DOMException("Disk full", "QuotaExceededError");
+  });
+  phrase(audio, 1);
+  await vi.waitFor(() => expect(session.dictation.read().warning).toContain("save dictation"));
+  await session.stop();
+  expect(session.state).toMatchObject({ phase: "idle", error: null });
+  expect(chat.commits).toEqual([chat.before + " kept"]);
 });
