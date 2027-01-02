@@ -32,6 +32,7 @@ import {
 } from "~/lib/selectionActions";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { primaryServerKeybindingsAtom } from "~/state/server";
+import { ShareSelection } from "./ShareReferencePanel";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
@@ -268,6 +269,9 @@ export function AssistantSelectionToolbar({
     <AssistantSelectionMenu
       ref={toolbarRef}
       citeButtonRef={citeButtonRef}
+      shareAction={
+        <ShareSelection viewport={viewport} text={selection.citation.text} dismiss={dismiss} />
+      }
       tooLong={tooLong}
       onCite={onCite && cite}
       onAskInSideChat={onAskInSideChat && askInSideChat}

@@ -14,6 +14,7 @@ export function AssistantSelectionMenu({
   onCite,
   onAskInSideChat,
   onRead,
+  shareAction,
   dismiss,
 }: Pick<ComponentPropsWithRef<"div">, "ref" | "className" | "onBlur" | "onKeyUp"> & {
   citeButtonRef?: Ref<HTMLButtonElement>;
@@ -21,6 +22,7 @@ export function AssistantSelectionMenu({
   onCite: MouseEventHandler<HTMLButtonElement> | undefined;
   onAskInSideChat: (() => void) | undefined;
   onRead?: (() => void) | undefined;
+  shareAction?: React.ReactNode;
   dismiss: () => void;
 }) {
   const hiddenThread = use(HiddenThreadContext);
@@ -73,6 +75,7 @@ export function AssistantSelectionMenu({
           {gt`Ask in side chat`}
         </Button>
       ) : null}
+      {shareAction}
       {onRead ? (
         <Button type="button" size="sm" variant="ghost" onClick={onRead}>
           <Volume2Icon aria-hidden="true" />
