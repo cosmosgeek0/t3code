@@ -68,7 +68,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
-`components/preview/BrowserMachines.tsx` and `components/preview/startPage*.ts`.
+`components/preview/BrowserMachines.tsx` and `components/preview/startPage*.ts*`.
 
 **Hooks** are the only lines of ours inside official files. Each is one added line that calls
 into our own files. No official line is changed or removed. `ember/hooks.json` lists them and
