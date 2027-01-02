@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { FileTextIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
@@ -12,7 +13,7 @@ type ItemProps = { icon: ReactNode; label: string; onClick: () => void };
 
 export function AgentRules({ Item }: { Item: ComponentType<ItemProps> }) {
   const target = useThreadRouteTarget();
-  // Home renders a draft ChatView. Its dialog belongs to the draft's thread, not its URL id.
+  // Home renders a draft ChatView. Its file dialog belongs to the draft's thread.
   const draft = useComposerDraftStore((store) => {
     if (target?.kind !== "draft") return null;
     return store.getDraftSession(target.draftId) ?? store.getPromotedDraftRedirect(target.draftId);
@@ -22,7 +23,8 @@ export function AgentRules({ Item }: { Item: ComponentType<ItemProps> }) {
   if (!ref || !project) return null;
   const open = () => {
     const path = rulesTabPath(project, ref.environmentId);
-    openAgentFile(ref, path);
+    // A draft carries a projectId, which would key the overlay to the project.
+    openAgentFile(scopeThreadRef(ref.environmentId, ref.threadId), path);
   };
   return <Item icon={<FileTextIcon />} label={TITLE} onClick={open} />;
 }
