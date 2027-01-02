@@ -94,6 +94,10 @@
   ],
   "carried": [
     {
+      "what": "Refresh start page groups for each desktop tab and use its thread icons",
+      "files": ["apps/web/src/components/preview/PreviewView.tsx"]
+    },
+    {
       "what": "Show browser tabs, a rounded address bar and local bookmarks above the desktop web view",
       "files": ["apps/web/src/components/preview/PreviewChromeRow.tsx"]
     },
