@@ -137,7 +137,7 @@ export function WorkFolderPicker({
       setBusy(false);
     }
   };
-  const row = "flex w-full items-center justify-start gap-2 text-left";
+  const row = "flex w-full items-center justify-start text-left";
   return (
     <Dialog
       open
@@ -155,7 +155,7 @@ export function WorkFolderPicker({
                 : gt`Choose a folder on ${{ label }}`}
           </DialogTitle>
         </DialogHeader>
-        <DialogPanel className="grid gap-1">
+        <DialogPanel>
           {machine === null ? (
             environments.map((e) => {
               const available =
@@ -248,16 +248,14 @@ export function WorkFolderPicker({
                     <Button
                       key={project.id}
                       variant="ghost"
-                      className={row + " h-auto py-2"}
+                      className={row}
                       disabled={busy}
                       onClick={() => void choose(project)}
                     >
                       <FolderIcon />
-                      <span className="grid min-w-0">
-                        <span className="truncate">{project.title}</span>
-                        <span className="whitespace-normal break-all text-xs text-muted-foreground">
-                          {project.workspaceRoot}
-                        </span>
+                      <span className="shrink-0">{project.title}</span>
+                      <span className="min-w-0 truncate text-xs text-muted-foreground">
+                        {project.workspaceRoot}
                       </span>
                     </Button>
                   ))}
