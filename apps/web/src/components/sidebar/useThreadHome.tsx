@@ -18,7 +18,7 @@ export function useThreadHome(startInProject: (event: MouseEvent) => void, disab
     if (!isHomeDraftOpen(router)) void router.navigate({ to: "/" });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- route the New thread command to this sidebar while mounted
-  useEffect(() => registerWorkFolderPicker(openHome), [router, isMobile, setOpenMobile]);
+  useEffect(() => registerWorkFolderPicker(openHome), [openHome]);
 
   const newThread: {
     disabled?: boolean;

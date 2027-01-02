@@ -12,7 +12,8 @@ import { draftHasUnsentWork } from "~/lib/draftHasUnsentWork";
 import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { newProjectId } from "~/lib/utils";
 import { useProjects, waitForProject } from "~/state/entities";
-import { useEnvironments } from "~/state/environments";
+import { isLocalEnvironmentDisabled } from "~/localEnvironment";
+import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { readEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -31,7 +32,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerContextLabel } from "../ComposerContextLabel";
 import { ComposerControl } from "./ComposerControl";
 import { composerFloatingLayerProps } from "./composerEventScope";
-import { workFolders } from "./workFolder";
+import { workFolders, canPickNatively, parentFolder } from "./workFolder";
 import { toastManager } from "../ui/toast";
 
 export function stripIndicator(layout: string, draftId: DraftId | undefined) {
@@ -65,12 +66,20 @@ export function DraftMenus({
   const start = useNewThreadHandler();
   const { openScratchProject, scratchWorkspaceRootFor } = useScratchProject();
   const create = useAtomCommand(projectEnvironment.create, { reportFailure: false });
+  const update = useAtomCommand(projectEnvironment.update, { reportFailure: false });
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [browse, setBrowse] = useState<string | null>(null);
   const id = project.environmentId;
   const host = environments.find((e) => e.environmentId === id);
   const local = host ? desktopLocalBackendId(host.entry.target) : null;
+  const primary = usePrimaryEnvironmentId();
+  const native = canPickNatively(
+    id,
+    primary,
+    local,
+    !!window.desktopBridge && !isLocalEnvironmentDisabled(),
+  );
   const machineName = host?.label ?? gt`Machine`;
   const folderName = project.isScratch ? gt`No folder` : project.title;
   const blocked = locked
@@ -103,8 +112,19 @@ export function DraftMenus({
           projects.filter((p) => p.environmentId === machine),
           path,
         );
-        if (existing) destination = existing;
-        else {
+        if (existing) {
+          if (existing.archivedAt != null) {
+            const restored = await update({
+              environmentId: machine,
+              input: { projectId: existing.id, archived: false },
+            });
+            if (restored._tag === "Failure") {
+              setError(gt`Could not reopen this folder.`);
+              return;
+            }
+          }
+          destination = existing;
+        } else {
           const result = await create({
             environmentId: machine,
             input: {
@@ -136,12 +156,12 @@ export function DraftMenus({
         return;
       }
       const store = useComposerDraftStore.getState();
-      const session = draftId ? store.getDraftSession(draftId) : null;
-      if (draftId && (!session || session.promotedTo)) {
+      const session = store.getDraftSession(draftId);
+      if (!session || session.promotedTo) {
         setError(gt`This draft has already closed.`);
         return;
       }
-      if (draftId && draftHasUnsentWork(draftId)) {
+      if (draftHasUnsentWork(draftId)) {
         if (!moveDraftToProject(draftId, destination)) {
           setError(gt`This draft cannot move. Check for attached secrets.`);
           return;
@@ -153,14 +173,13 @@ export function DraftMenus({
       } else {
         const opened = await start(scopeProjectRef(machine, destination.id), {
           environmentSelection: "manual",
-          ...(session?.group ? { group: session.group } : {}),
+          ...(session.group ? { group: session.group } : {}),
         });
         if (!opened) {
           setError(gt`Could not start a chat here.`);
           return;
         }
-        if (session)
-          store.setDraftThreadContext(opened.draftId, { runtimeMode: session.runtimeMode });
+        store.setDraftThreadContext(opened.draftId, { runtimeMode: session.runtimeMode });
       }
     } catch {
       setError(gt`Could not open this folder. Check the connection and try again.`);
@@ -245,9 +264,9 @@ export function DraftMenus({
                 </MenuItem>
               ))}
               <MenuItem
-                closeOnClick={local !== null}
+                closeOnClick={native}
                 onClick={() => {
-                  if (local !== null) void choose(id, "native");
+                  if (native) void choose(id, "native");
                   else setBrowse(host?.serverConfig?.homeDirectory ?? "~/");
                 }}
               >
@@ -299,7 +318,7 @@ function Browse({
       : null,
   );
   const here = query.data?.parentPath;
-  const up = here?.replace(/[^\\/]+[\\/]*$/, "");
+  const up = here ? parentFolder(here) : null;
   return (
     <>
       <MenuItem closeOnClick={false} onClick={() => go(null)}>

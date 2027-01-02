@@ -6,16 +6,15 @@ export function workFolders<
   );
 }
 
-export function defaultFolder(os: string, home: string | undefined, name: string) {
-  if (!home) return "";
-  const root = home.replace(/[\\/]+$/, "");
-  if (os === "windows") return root + "\\Desktop\\" + name.trim();
-  return root + (os === "darwin" ? "/Work/" : "/work/") + name.trim();
+export function canPickNatively(
+  machine: string,
+  primary: string | null,
+  backend: string | null,
+  desktop: boolean,
+) {
+  return desktop && (machine === primary || backend !== null);
 }
 
-export function validFolder(os: string, name: string, path: string) {
-  const title = name.trim();
-  if (!title || title === "." || title === ".." || /[\\/]/.test(title)) return false;
-  if (os === "windows" && /[<>:"|?*]|[.]$/.test(title)) return false;
-  return os === "windows" ? /^[a-z]:[\\/].+/i.test(path.trim()) : /^\/.+/.test(path.trim());
+export function parentFolder(path: string) {
+  return path.replace(/[^\\/]+[\\/]*$/, "") || null;
 }
