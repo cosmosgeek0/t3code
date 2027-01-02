@@ -88,6 +88,7 @@ import { PreviewChromeRow } from "./PreviewChromeRow";
 import { useChromeBookmarks } from "./ChromeBookmarks";
 import { BrowserBookmarks, BookmarkSearch, BrowserProfile, StartMenu } from "./BrowserToolbar";
 import { BrowserMachines } from "./BrowserMachines";
+import { typedAddress } from "./plainHttpNames";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { ChromeLoginImport } from "./ChromeLoginImport";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
@@ -393,7 +394,10 @@ export function PreviewView({
 
   const handleSubmitUrl = async (next: string) => {
     try {
-      const resolved = resolveAddressBarInput(next, resolveSearchUrlTemplate(getClientSettings()));
+      const resolved = resolveAddressBarInput(
+        typedAddress(next),
+        resolveSearchUrlTemplate(getClientSettings()),
+      );
       if (isHistoryProfile(await navigateToResolvedUrl(resolved, true))) {
         recordVisitForThread(threadRef, resolved);
       }
