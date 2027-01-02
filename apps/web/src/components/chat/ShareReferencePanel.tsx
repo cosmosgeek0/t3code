@@ -19,7 +19,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { isElectron } from "~/env";
@@ -156,17 +156,24 @@ export function ShareSelection({
   );
 }
 
-export function referenceSelection(viewport: HTMLElement, nativeMenu: boolean) {
+// Read Aloud only offers a menu for completed messages. Sharing must also work mid-answer.
+type NativeMenu = boolean | ((messageId: string) => boolean);
+
+export function referenceSelection(viewport: HTMLElement, nativeMenu: NativeMenu) {
   const selection = viewport.ownerDocument.getSelection();
   if (
     !selection ||
     selection.isCollapsed ||
     !selection.rangeCount ||
     !viewport.contains(selection.anchorNode) ||
-    !viewport.contains(selection.focusNode) ||
-    (nativeMenu && captureAssistantTextSelection(viewport, selection))
+    !viewport.contains(selection.focusNode)
   )
     return null;
+  if (nativeMenu) {
+    const captured = captureAssistantTextSelection(viewport, selection);
+    const id = captured?.source.dataset.assistantCitationSource;
+    if (id && (nativeMenu === true || nativeMenu(id))) return null;
+  }
   const text = selection.toString();
   if (!text.trim()) return null;
   return { text, range: selection.getRangeAt(0) };
@@ -179,10 +186,11 @@ function CrossRowSelection({
   nativeMenu,
 }: {
   viewport: HTMLElement;
-  nativeMenu: boolean;
+  nativeMenu: NativeMenu;
 }) {
   const portal = usePortalContainer();
   const toolbar = useRef<HTMLDivElement>(null);
+  const readSelection = useEffectEvent(() => referenceSelection(viewport, nativeMenu));
   const [capture, setCapture] = useState<{ text: string; x: number; y: number } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow the viewport's native selection, including in detached windows.
   useEffect(() => {
@@ -196,7 +204,7 @@ function CrossRowSelection({
       immediateMultiClick: true,
       onDismiss: () => setCapture(null),
       onSelection: (releaseX, touchClearance) => {
-        const selected = referenceSelection(viewport, nativeMenu);
+        const selected = readSelection();
         if (!selected) {
           setCapture(null);
           return;
@@ -225,7 +233,7 @@ function CrossRowSelection({
       doc.removeEventListener("selectionchange", actions.selectionChanged);
       actions.dispose();
     };
-  }, [viewport, nativeMenu]);
+  }, [viewport]);
   if (!capture) return null;
   return createPortal(
     <div
@@ -249,7 +257,7 @@ export function ShareReferenceHost({
 }: {
   viewport: HTMLElement | null;
   source: ScopedThreadRef;
-  nativeMenu: boolean;
+  nativeMenu: NativeMenu;
 }) {
   const [quote, setQuote] = useState<Quotation | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The virtual list can unmount a reply before its share dialog closes.

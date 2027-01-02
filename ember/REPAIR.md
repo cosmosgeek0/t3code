@@ -115,11 +115,11 @@ must be the Voice row. If official T3 moves things, move the hook so that this s
 
 The composer also carries one replacement at the old clip position. Keep the hidden file input and attachment handlers when updating this line.
 
-The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and eleven
+The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and thirteen
 to `MessagesTimeline.tsx`, both already carried. It never dispatches a message or
 edits a draft. The last reply action opens a searchable chat tree. Preview shows the exact quote on demand.
 Check the recipient path before confirming. Sent messages share their displayed text as a quotation.
-Attachments and hidden context stay in the source chat.
+Attachments and hidden context stay in the source chat. While an answer is streaming, a selection can still be shared even if Read Aloud cannot read it yet.
 Only eligible local Codex and Claude chats can receive a quotation, including T3-managed
 subagents. Provider-native children and remote threads are excluded.
 

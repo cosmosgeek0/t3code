@@ -194,6 +194,23 @@ describe("share references", () => {
     expect(cycle).toHaveLength(1);
     expect(cycle[0]!.children).toHaveLength(1);
   });
+  it("freezes just the selected passage if the native menu is waiting for completion", async () => {
+    await using screen = await render(
+      <div data-testid="stream">
+        <p data-assistant-citation-source="partial">One selected passage so far</p>
+      </div>,
+    );
+    const viewport = screen.getByTestId("stream").element() as HTMLElement;
+    const text = viewport.querySelector("p")!.firstChild!;
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(text, 4, text, 20);
+    const pending = referenceSelection(viewport, () => false);
+    expect(pending?.text).toBe("selected passage");
+    expect(referenceSelection(viewport, (id) => id === "partial")).toBeNull();
+    text.textContent += " and more";
+    expect(pending?.text).toBe("selected passage");
+    selection.removeAllRanges();
+  });
   it("takes an exact selection across scrolled replies and expanded work, never a different viewport", async () => {
     await using screen = await render(
       <>

@@ -2036,9 +2036,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 key={routeThreadKey}
                 viewport={timelineViewportElement}
                 source={citationThreadRef}
-                nativeMenu={Boolean(
-                  onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere,
-                )}
+                nativeMenu={
+                  onCiteAssistantText || onAskAssistantTextInSideChat
+                    ? true
+                    : (readFromHere?.canRead ?? false)
+                }
               />
             )}
             {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
