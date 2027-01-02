@@ -6,7 +6,7 @@ import { page } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { SharedTooltipProvider } from "../ui/shared-tooltip";
-import { SidebarProvider } from "../ui/sidebar";
+import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { agentRulesFileAtom, type RulesFile } from "./AgentRulesFile";
 import { SidebarChromeFooter } from "./SidebarChrome";
 
@@ -15,7 +15,9 @@ function footer(file: RulesFile | null) {
     <RegistryProvider initialValues={[[agentRulesFileAtom, file]]}>
       <SidebarProvider>
         <SharedTooltipProvider>
-          <SidebarChromeFooter isElectron />
+          <Sidebar collapsible="none">
+            <SidebarChromeFooter isElectron />
+          </Sidebar>
         </SharedTooltipProvider>
       </SidebarProvider>
     </RegistryProvider>,
