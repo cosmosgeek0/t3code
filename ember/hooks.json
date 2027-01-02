@@ -98,8 +98,23 @@
     },
     {
       "file": "apps/web/src/components/Sidebar.tsx",
-      "lines": 2,
-      "feature": "Open subagents beside the current thread, including on linked machines"
+      "lines": 6,
+      "feature": "Open subagents beside the current thread and offer local Trash choices"
+    },
+    {
+      "file": "apps/web/src/hooks/useThreadActionMenu.ts",
+      "lines": 4,
+      "feature": "Show Trash choices for a thread deleted through its action menu"
+    },
+    {
+      "file": "apps/web/src/hooks/useThreadActions.ts",
+      "lines": 4,
+      "feature": "Show Trash choices when deleting an archived thread"
+    },
+    {
+      "file": "apps/web/src/components/chat/SideThreadPane.tsx",
+      "lines": 4,
+      "feature": "Show Trash choices when deleting a side chat"
     },
     {
       "file": "apps/web/src/components/ThreadContextChip.tsx",

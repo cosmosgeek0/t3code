@@ -57,6 +57,7 @@ import {
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { readLocalApi } from "../localApi";
+import { threadFileDialog } from "../components/chat/ThreadFileDialog";
 import { settleAndAdvance, snoozeAndAdvance } from "../settleAndAdvance";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
@@ -499,7 +500,9 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "delete": {
+          const files = threadFileDialog(threadRef, api);
           if (confirmThreadDelete) {
+            const api = files;
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(
                 [
@@ -512,6 +515,7 @@ export function useThreadActionMenu(input: {
             if (confirmed._tag === "Failure" || !confirmed.value) return;
           }
           const deleted = await deleteThread(threadRef, { beforeNavigate: onOpenDestination });
+          await files.finish(deleted);
           if (
             deleted._tag === "Failure" &&
             !isAtomCommandInterrupted(deleted) &&

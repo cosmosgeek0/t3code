@@ -122,6 +122,7 @@ import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { closeMobileSidebar } from "../mobileSidebar";
+import { threadFileDialog } from "./chat/ThreadFileDialog";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
@@ -3877,7 +3878,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           }
           case "delete": {
+            const files = threadFileDialog(threadRef, api);
             if (confirmThreadDelete) {
+              const api = files;
               const confirmed = await settlePromise(() =>
                 api.dialogs.confirm(
                   [
@@ -3892,6 +3895,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             const result = await deleteThread(threadRef, {
               beforeNavigate: closeMobileSidebar,
             });
+            await files.finish(result);
             if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(

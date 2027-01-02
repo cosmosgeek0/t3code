@@ -70,6 +70,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `components/chat/ComposerActivityPill*.tsx`, `components/chat/ComposerActivityPill.css`,
 `components/chat/Refurnish*.ts*`, `components/chat/RefurnishRequests.css`,
 `components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`, `components/chat/shareReferenceTree.ts`,
+`components/chat/ThreadFileDialog*.tsx`, `components/chat/chatTrash.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
@@ -94,7 +95,10 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/sidebar/SidebarThreadHeader.tsx`       | 4 | Home and New thread return to the start screen. |
 | `components/BranchToolbar.tsx` | 3 | Keep workspace controls and omit the duplicate machine and empty strip. |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
-| `components/Sidebar.tsx` | 2 | Open subagents beside the current thread. |
+| `components/Sidebar.tsx` | 6 | Open subagents beside the current thread and add file choices to single-thread deletion. |
+| `hooks/useThreadActionMenu.ts` | 4 | Pass the thread action menu confirmation and result through the file choices. |
+| `hooks/useThreadActions.ts` | 4 | Use those choices when deleting an archived thread. |
+| `components/chat/SideThreadPane.tsx` | 4 | Use those choices when deleting a side chat. |
 | `components/ThreadContextChip.tsx` | 4 | Open subagents beside the current thread. |
 | `components/ThreadNotificationCoordinator.tsx` | 3 | Open subagents beside the current thread. |
 | `components/chat/LinkedThreadPane.tsx` | 3 | Open subagents beside the current thread. |
@@ -151,6 +155,17 @@ offers this extra choice. Preserve the trusted host origin, focus and navigation
 Never pass a PIN, key state or the local channel secret into a guest, terminal input or log.
 Run the separate tests in `custom-check.yml`, including the stand-in browser and USB tests.
 See `ember/SECURITY-KEY.md` for installation, the manual test and removal.
+
+## Trash choices
+
+`chat_trash.py` ships in the interface. The Mac uses it only for a single local chat
+with confirmation enabled. It opens no network port. The helper reads the live database
+in read-only mode, identifies the folder and message uploads by thread, and checks the
+deleted row and ownership again before moving anything. Keep the checkbox defaults off.
+T3 itself removes unshared uploads. Read handles let the helper put selected originals
+in a new folder in Trash even when the server unlinks them before replying. Leave the
+original T3 attachment cleanup and agent memory alone. If the projection schema changes,
+revisit the helper queries and test with temporary data before enabling them again.
 
 ## 1. Set up
 

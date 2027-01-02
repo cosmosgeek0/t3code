@@ -110,6 +110,7 @@ cp -R apps/web/dist/. "$work/t3-interface/"
 # The helper and the updater travel inside the interface folder: this branch's own, whatever
 # version is built, so one move of the folder changes all three together.
 install -m 755 "$root/ember/gpu_sampler.py" "$root/ember/ember_helper.py" "$root/ember/interface_update.py" "$work/t3-interface/ember/"
+install -m 755 "$root/ember/chat_trash.py" "$work/t3-interface/ember/"
 # The guides travel with them, so an agent on the Mac can read them before it has the repository.
 install -m 644 "$root/ember/README.md" "$root/ember/REPAIR.md" "$work/t3-interface/ember/"
 printf '{"version":"%s","commit":"%s","built":"%s","off":%s}\n' "$version" "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$off" \
