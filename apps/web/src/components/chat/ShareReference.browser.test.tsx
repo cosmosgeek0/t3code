@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
 import { render } from "../../../test/render";
+import { threadFamilies } from "~/state/threads";
 import { ToastProvider } from "../ui/toast";
 import { shareBranches, shareChat } from "./shareReferenceTree";
 import { ReferenceDialog, replyText, referenceSelection } from "./ShareReferencePanel";
@@ -163,6 +164,32 @@ describe("share references", () => {
       expect.objectContaining({ id: "f" }),
       expect.objectContaining({ kind: "answer" }),
     );
+  });
+  it("loads idle child chats after the dialog portal mounts and releases the family on close", async () => {
+    const release = vi.fn();
+    const mount = vi.spyOn(threadFamilies, "mount").mockReturnValue(release);
+    try {
+      const targets = [shareChat(from, claude, "claudeAgent", "Project")!];
+      await using screen = await render(
+        <ReferenceDialog
+          environmentId={local}
+          quote={{ kind: "message", text: "Only this text" }}
+          targets={targets}
+          pending={false}
+          query=""
+          onSearch={() => {}}
+          deliver={send}
+          onClose={() => {}}
+        />,
+      );
+      await vi.waitFor(() =>
+        expect(mount).toHaveBeenCalledWith(expect.anything(), local, claude.id),
+      );
+      await screen.rerender(<div />);
+      await vi.waitFor(() => expect(release.mock.calls.length).toEqual(mount.mock.calls.length));
+    } finally {
+      mount.mockRestore();
+    }
   });
   it("keeps the whole path in search and distinguishes same-name siblings", () => {
     const entries = [sender, claude, codex, child].map((t) =>
