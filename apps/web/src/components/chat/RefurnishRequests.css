@@ -33,3 +33,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+[data-refurnish-request] [data-activity="choices"] button {
+  color: var(--foreground);
+  box-shadow: none;
+}
+[data-compact-choices] button[aria-pressed] > span {
+  display: none;
+}
+[data-compact-choices] button[aria-pressed] > div > span {
+  font-size: inherit;
+  font-weight: inherit;
+}
+[data-refurnish-request] [data-activity="question"] {
+  line-height: 19px;
+}

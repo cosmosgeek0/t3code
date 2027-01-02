@@ -240,7 +240,8 @@
   font-size: 13px;
   line-height: 19px;
 }
-[data-activity="question"] [data-activity="choices"] {
+[data-activity="question"] [data-activity="choices"],
+[data-compact-choices] [role="group"][aria-labelledby] {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -251,7 +252,8 @@
   display: flex;
   align-items: stretch;
 }
-[data-activity="choices"] button {
+[data-activity="choices"] button,
+[data-compact-choices] button[aria-pressed] {
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -265,7 +267,9 @@
   border-radius: 10px;
 }
 [data-activity="choices"] button[aria-pressed="true"],
-[data-activity="choices"] button:enabled:hover {
+[data-activity="choices"] button:enabled:hover,
+[data-compact-choices] button[aria-pressed="true"],
+[data-compact-choices] button[aria-pressed]:enabled:hover {
   color: var(--foreground);
   border-color: color-mix(in srgb, var(--foreground) 19%, transparent);
 }
@@ -472,7 +476,9 @@
 /* Keep interactive worktree and agent disclosures in the timeline. */
 [data-chat-workspace-drop-target]:has(> [data-chat-composer-overlay] [data-composer-status])
   [data-timeline-row-kind="working"]:not(:has(button)),
-[data-chat-workspace-drop-target]:has(> [data-chat-composer-overlay] [data-activity="arrow"]:enabled)
+[data-chat-workspace-drop-target]:has(
+    > [data-chat-composer-overlay] [data-activity="arrow"]:enabled
+  )
   .chat-scroll-to-bottom {
   display: none;
 }

@@ -78,6 +78,16 @@ export function RefurnishRequests({
     prompt &&
     prompt.question.length <= 94 &&
     prompt.options.every((o) => o.label.length <= 22 && !o.preview && !o.description);
+  const choices =
+    prompt &&
+    !prompt.multiSelect &&
+    prompt.options.length <= 3 &&
+    prompt.options.every(
+      (option) =>
+        option.label.length <= (prompt.options.length === 2 ? 30 : 15) &&
+        !option.preview &&
+        (!option.description || option.description === option.label),
+    );
   const width = compact ? "min(308px,100cqi)" : "min(460px,100cqi)";
   const label = !request && approval ? m(approvalTitle(approval)) : gt`Question waiting`;
   return (
@@ -90,7 +100,7 @@ export function RefurnishRequests({
             style={{ width: open ? width : "max-content" }}
           >
             {open && (
-              <div data-activity="question">
+              <div data-activity="question" data-compact-choices={choices || undefined}>
                 {request ? (
                   <FileLinkOpenerContext value={openFileLinkFromChat}>
                     <div className="flex items-center justify-end gap-1">
