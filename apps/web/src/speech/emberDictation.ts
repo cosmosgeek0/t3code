@@ -68,7 +68,7 @@ class Recording {
   }
 
   readonly flush = () => {
-    if (!this.count) return;
+    if (!this.count) return this.writes;
     const page = new Float32Array(this.count);
     let offset = 0;
     for (const piece of this.pieces) {
@@ -79,6 +79,7 @@ class Recording {
     this.count = 0;
     this.info = { ...this.info, updated: Date.now(), samples: this.info.samples + page.length };
     this.writes = saveTake(this.info, page).catch(this.warn);
+    return this.writes;
   };
 
   saveText(text: string, checkpoint?: Checkpoint) {
@@ -243,7 +244,7 @@ export class EmberDictation {
   }
 
   flush() {
-    this.current?.flush();
+    return this.current?.flush();
   }
 
   committed(target: VoiceInputTarget | null, text: string) {

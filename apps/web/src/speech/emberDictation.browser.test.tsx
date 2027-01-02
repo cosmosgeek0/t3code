@@ -434,14 +434,21 @@ it("recovers ten minutes in a fresh document with the next phrase interrupted", 
     await recognized.promise;
     unsubscribe();
     for (let i = 0; i < 10; i++) recording.capture(tone(201 / 256));
+    // The reader is in a different document. Wait for the 601st second's
+    // transaction before measuring its length, then navigate mid-page.
+    await recording.flush();
     const [saved] = await savedTakes(owner);
     expect(saved!.checkpoint?.through).toBe(600 * 16_000);
     expect(saved!.samples).toBe(601 * 16_000);
+    recording.capture(tone(201 / 256));
+    recording.capture(tone(201 / 256));
     const current = await load();
     expect(current.EmberDictation).not.toBe(original.EmberDictation);
+    const [persisted] = await savedTakes(owner);
+    expect(persisted!.samples).toBeGreaterThanOrEqual(saved!.samples);
     const reopened = audio.open();
     const composer = editor(owner);
-    await reopened.dictation.recover(saved!, reopened, composer.target);
+    await reopened.dictation.recover(persisted!, reopened, composer.target);
     expect(composer.commits).toEqual([expected.join(" ")]);
     expect(audio.microphone).not.toHaveBeenCalled();
     await vi.waitFor(async () => expect(await savedTakes(owner)).toEqual([]));
