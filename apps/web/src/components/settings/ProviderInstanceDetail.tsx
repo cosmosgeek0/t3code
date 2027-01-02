@@ -53,6 +53,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { useManagedPolicy } from "../../state/managedPolicy";
+import { CodexCompactionSetting } from "./CodexCompactionSetting";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -673,6 +674,11 @@ export function ProviderInstanceDetail({
               }
             />
           ))}
+        {instance.driver === "codex" && !managedRuntime ? (
+          <CodexCompactionSetting
+            {...{ environmentId, instanceId, instance, instanceLocks, onUpdate }}
+          />
+        ) : null}
         <div inert={instanceLocks?.wholeEnvironment}>
           {instanceLocks?.wholeEnvironment ? (
             <div className="px-3 pt-3 sm:px-4">

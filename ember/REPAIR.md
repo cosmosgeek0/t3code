@@ -64,6 +64,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
+`components/settings/CodexCompactionSetting*.tsx`, `components/settings/codexCompaction*.ts`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
@@ -97,6 +98,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/ChatComposer.tsx` | 5 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
+| `components/settings/ProviderInstanceDetail.tsx` | 6 | Import the Codex threshold row and show it after the CLI launch fields, before environment variables. |
 
 Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every element after
 it inside the picker's closed face, and `{chatGpt.row}` hides the one element after it, which
