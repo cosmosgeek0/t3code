@@ -1,0 +1,203 @@
+// Executed in one guest's main world, not in the trusted T3 document. No PIN,
+// helper address, local capability, or device information ever enters this code.
+function connectSecurityKey(channel) {
+  if (
+    !isSecureContext ||
+    window !== top ||
+    location.protocol !== "https:" ||
+    window.origin !== location.origin ||
+    !navigator.credentials ||
+    !window.PublicKeyCredential
+  )
+    return false;
+  const container = navigator.credentials;
+  const property = Symbol.for("t3.security-key");
+  if (window[property]) return window[property].channel === channel;
+  const failure = () => new DOMException("Security key request cancelled.", "NotAllowedError");
+  const encode = (source) => {
+    const bytes = ArrayBuffer.isView(source)
+      ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
+      : source instanceof ArrayBuffer
+        ? new Uint8Array(source)
+        : null;
+    if (!bytes || !bytes.length || bytes.length > 65536) throw new TypeError("Invalid buffer");
+    let text = "";
+    for (const b of bytes) text += String.fromCharCode(b);
+    return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const decode = (s) =>
+    Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
+  const descriptor = (item) => ({
+    type: item.type,
+    id: encode(item.id),
+    transports: item.transports,
+  });
+  function pack(op, p) {
+    const data = { challenge: encode(p.challenge), timeout: p.timeout, extensions: {} };
+    if (op === "get") {
+      data.rpId = p.rpId;
+      data.allowCredentials = p.allowCredentials?.map(descriptor);
+      data.userVerification = p.userVerification;
+    } else {
+      data.rp = { id: p.rp.id, name: p.rp.name };
+      data.user = { id: encode(p.user.id), name: p.user.name, displayName: p.user.displayName };
+      data.excludeCredentials = p.excludeCredentials?.map(descriptor);
+      data.pubKeyCredParams = p.pubKeyCredParams.map(({ alg, type }) => ({ alg, type }));
+      data.authenticatorSelection = p.authenticatorSelection;
+      data.attestation = p.attestation;
+      if (p.extensions?.credProps) data.extensions.credProps = true;
+    }
+    return data;
+  }
+  function readonly(proto, fields) {
+    const obj = Object.create(proto);
+    for (const [k, value] of Object.entries(fields))
+      Object.defineProperty(obj, k, { value, enumerable: true });
+    return obj;
+  }
+  function unpack(raw) {
+    const r = raw.response;
+    const clientDataJSON = decode(r.clientDataJSON);
+    const auth = () => decode(r.authenticatorData);
+    const response = r.attestationObject
+      ? readonly(AuthenticatorAttestationResponse.prototype, {
+          clientDataJSON,
+          attestationObject: decode(r.attestationObject),
+          getAuthenticatorData: auth,
+          getTransports: () => ["usb"],
+          getPublicKeyAlgorithm: () => r.publicKeyAlgorithm,
+          getPublicKey: () => (r.publicKey ? decode(r.publicKey) : null),
+        })
+      : readonly(AuthenticatorAssertionResponse.prototype, {
+          clientDataJSON,
+          authenticatorData: auth(),
+          signature: decode(r.signature),
+          userHandle: r.userHandle == null ? null : decode(r.userHandle),
+        });
+    return readonly(PublicKeyCredential.prototype, {
+      id: raw.id,
+      rawId: decode(raw.rawId),
+      type: "public-key",
+      response,
+      authenticatorAttachment: "cross-platform",
+      getClientExtensionResults: () => structuredClone(raw.clientExtensionResults),
+      toJSON: () => structuredClone(raw),
+    });
+  }
+  let active = null,
+    wake = null,
+    sequence = 0;
+  const nativeMethods = { get: container.get, create: container.create };
+  const finish = (action, raw) => {
+    if (!active) return;
+    const current = active;
+    active = null;
+    clearTimeout(current.timer);
+    current.signal?.removeEventListener("abort", current.abort);
+    if (action === "browser")
+      current.resolve(nativeMethods[current.op].call(container, current.options));
+    else if (action === "done") {
+      try {
+        current.resolve(unpack(raw));
+      } catch {
+        current.reject(failure());
+      }
+    } else current.reject(action === "abort" ? current.signal.reason : failure());
+  };
+  const ready = () => {
+    if (active && !active.sent && wake) {
+      const resolve = wake;
+      wake = null;
+      active.sent = true;
+      resolve(active.payload);
+    }
+  };
+  const page = {
+    channel,
+    take: () =>
+      new Promise((resolve) => {
+        if (wake) wake(null);
+        wake = resolve;
+        ready();
+      }),
+    current: (id) => active?.id === id,
+    respond(id, action, data) {
+      if (active?.id !== id) return false;
+      finish(action, data);
+      return true;
+    },
+  };
+  function install(op) {
+    const native = nativeMethods[op];
+    Object.defineProperty(container, op, {
+      configurable: true,
+      writable: true,
+      value: async function (options) {
+        const p = options?.publicKey;
+        const mode = options?.mediation;
+        const extensions = Object.keys(p?.extensions ?? {});
+        if (
+          !p ||
+          this !== container ||
+          (mode && !["required", "optional"].includes(mode)) ||
+          options.password ||
+          options.identity ||
+          options.otp ||
+          options.federated ||
+          p.authenticatorSelection?.authenticatorAttachment === "platform" ||
+          (p.allowCredentials?.length &&
+            p.allowCredentials.every(
+              (c) => c.transports?.length && !c.transports.includes("usb"),
+            )) ||
+          (p.attestation && p.attestation !== "none") ||
+          extensions.some((k) => !["credProps", "appid", "uvm"].includes(k)) ||
+          !document.hasFocus() ||
+          document.visibilityState !== "visible" ||
+          document.permissionsPolicy?.allowsFeature("publickey-credentials-" + op) === false ||
+          document.featurePolicy?.allowsFeature("publickey-credentials-" + op) === false
+        )
+          return native.call(this, options);
+        if (active) throw failure();
+        const signal = options.signal;
+        if (signal?.aborted) throw signal.reason;
+        const id = ++sequence;
+        let payload;
+        try {
+          payload = JSON.stringify({ id, operation: op, publicKey: pack(op, p) });
+        } catch {
+          return native.call(this, options);
+        }
+        if (payload.length > 90000) throw failure();
+        return new Promise((resolve, reject) => {
+          const abort = () => {
+            if (active?.id === id) finish("abort");
+          };
+          const timer = setTimeout(
+            () => {
+              if (active?.id === id) finish("cancel");
+            },
+            Math.min(120000, p.timeout || 120000),
+          );
+          signal?.addEventListener("abort", abort, { once: true });
+          active = { id, op, options, signal, abort, resolve, reject, timer, payload, sent: false };
+          ready();
+        });
+      },
+    });
+  }
+  install("get");
+  install("create");
+  Object.defineProperty(window, property, { value: page, configurable: true });
+  addEventListener(
+    "pagehide",
+    () => {
+      finish("cancel");
+      if (wake) wake(null);
+      wake = null;
+      delete window[property];
+      for (const op of ["get", "create"]) delete container[op];
+    },
+    { once: true },
+  );
+  return true;
+}

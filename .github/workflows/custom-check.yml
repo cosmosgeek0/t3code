@@ -78,6 +78,12 @@ jobs:
         # Includes same-version staging, Load now, rollback and next-version isolation.
         run: python3 -m unittest discover -s ember -v
 
+      - name: Test the security key with a stand-in device
+        run: |
+          python3 -m venv "$RUNNER_TEMP/key-test"
+          "$RUNNER_TEMP/key-test/bin/python" -m pip install --only-binary=:all: --require-hashes -r ember/security-key-requirements.txt
+          "$RUNNER_TEMP/key-test/bin/python" -I -B ember/check_security_key.py
+
       # The other job saves the same package store.
       - uses: ./.github/actions/setup-ci-deps
         with:
@@ -92,6 +98,7 @@ jobs:
         run: >-
           vp test run
           src/agentPanel.logic.test.ts
+          src/browser/securityKey.browser.test.ts
           src/components/chat/ThreadNotes.browser.test.tsx
           src/components/chat/machineChoice.test.ts
           src/components/chat/machineLoad.logic.test.ts
