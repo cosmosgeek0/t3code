@@ -2,3 +2,24 @@
 [data-chat-composer-stack]:has([data-work-folder]) h1 + p:has([data-draft-project-trigger]) {
   display: none;
 }
+
+/* Leave room for the model picker and send controls in the same footer. */
+[data-work-controls] [data-composer-label] {
+  max-width: 8rem;
+}
+
+@container composer-surface (width < 44rem) {
+  [data-work-controls] [data-composer-label],
+  [data-work-controls] [data-composer-control-label] {
+    display: none;
+  }
+}
+
+@container composer-surface (width < 22rem) {
+  [data-work-controls] {
+    gap: 0;
+  }
+  [data-work-controls] button {
+    padding-inline: 0.25rem;
+  }
+}

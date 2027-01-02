@@ -80,7 +80,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/settings/ReadAloudSettingsSection.tsx` | 7         | The import; `const chatGpt = useChatGptVoiceSetting(settings.provider)`; then one line each: `{...chatGpt.select}` after the provider picker's `value`, `if (chatGpt.picked(value, change)) return;` first in its handler, `{chatGpt.value}` first inside its `<SelectValue>`, `{chatGpt.item}` after the "System voices" entry, `{chatGpt.row}` directly before the Voice row. |
 | `components/sidebar/SidebarChrome.tsx`             | 2         | The import and `<InterfaceUpdateNotice />` in the sidebar footer.                                                                                                                                                                                                                                                                                                               |
 | `components/sidebar/SidebarThreadHeader.tsx`       | 4 | Home and New thread return to the start screen. |
-| `components/BranchToolbar.tsx` | 3 | Place draft menus beside Permissions and suppress the old machine indicator. |
+| `components/BranchToolbar.tsx` | 3 | Keep workspace controls and omit the duplicate machine and empty strip. |
 | `components/sidebar/SidebarUpdatePill.tsx`         | 2         | The import and, first in `installLocalUpdate`, `if (!(await interfaceAllowsUpdate(expectedVersion))) return false;`.                                                                                                                                                                                                                                                            |
 | `components/Sidebar.tsx` | 2 | Open subagents beside the current thread. |
 | `components/ThreadContextChip.tsx` | 4 | Open subagents beside the current thread. |
@@ -90,7 +90,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/useThreadLifecycle.tsx` | 2 | Open subagents beside the current thread. |
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
 | `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
-| `components/chat/ChatComposer.tsx` | 6 | Show Machine, Folder and Access above the attachment row. |
+| `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine, Folder and Access in the footer and collapsed mobile controls. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 
@@ -98,6 +98,8 @@ Two of the settings hooks rely on where they sit: `{chatGpt.value}` hides every 
 it inside the picker's closed face, and `{chatGpt.row}` hides the one element after it, which
 must be the Voice row. If official T3 moves things, move the hook so that this still holds;
 `ChatGptVoiceSetting.browser.test.tsx` checks it.
+
+The composer also carries one replacement at the old clip position. Keep the hidden file input and attachment handlers when updating this line.
 
 **Carried fixes** are the other kind of change: fixes to official code itself, kept on `BRANCH`
 until official T3 has them. They change official lines in place and are listed by name under

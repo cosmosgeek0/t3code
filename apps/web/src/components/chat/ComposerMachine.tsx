@@ -22,6 +22,9 @@ import {
 import { useEnvironments } from "~/state/environments";
 import { canMoveThreadsAtom, openThreadHandoffDialog } from "~/state/threadHandoff";
 import { canMoveThreadWorkspaceAtom, openThreadWorkspaceDialog } from "~/state/threadWorkspace";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { ComposerContextLabel } from "../ComposerContextLabel";
+import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerControl } from "./ComposerControl";
 import { ComposerFooterModeControls } from "./ComposerFooterControls";
@@ -44,6 +47,17 @@ export function workMenu(
   locked: boolean,
 ): MachineChoice {
   return { project, draftId, shell, hasActiveSubagents, locked };
+}
+
+export function footerMenus(machineChoice: MachineChoice): {
+  machineChoice: MachineChoice;
+  permissionsShownInStrip?: boolean;
+} {
+  return { machineChoice, permissionsShownInStrip: true };
+}
+
+export function workspaceOnly() {
+  return { trailing: null };
 }
 
 type Access = ComponentProps<typeof ComposerFooterModeControls>;
@@ -72,12 +86,16 @@ export function workControls(
   thread: ScopedThreadRef,
   modes: React.ReactNode,
 ) {
-  return (busy: boolean) =>
+  return (busy: boolean, fallback: React.ReactNode) =>
     choice ? (
-      <WorkControls key={thread.threadId} choice={choice} thread={thread} busy={busy}>
-        {modes}
-      </WorkControls>
-    ) : null;
+      <div data-work-controls className="flex shrink-0 items-center gap-1">
+        <WorkControls key={thread.threadId} choice={choice} thread={thread} busy={busy}>
+          {modes}
+        </WorkControls>
+      </div>
+    ) : (
+      fallback
+    );
 }
 
 function WorkControls({
@@ -135,46 +153,68 @@ function WorkControls({
   const folderLabel = gt`Folder · ${{ folder }}`;
   if (draftId && project)
     return (
-      <div className="flex min-w-0 items-center gap-1">
+      <>
         <DraftMenus project={project} draftId={draftId} locked={!!reason} />
         {children}
-      </div>
+      </>
     );
-  const change = moveAction(thread, machineReason, openThreadHandoffDialog);
   return (
-    <div className="@container flex min-w-0 items-center gap-1 px-2 pb-1 text-muted-foreground">
+    <>
+      <MoveMenu
+        label={machineLabel}
+        name={machine}
+        icon={MonitorIcon}
+        action={gt`Continue on another machine…`}
+        reason={machineReason}
+        open={moveAction(thread, machineReason, openThreadHandoffDialog)}
+      />
+      <MoveMenu
+        label={folderLabel}
+        name={folder}
+        icon={FolderIcon}
+        action={gt`Move to another folder…`}
+        reason={folderReason}
+        open={moveAction(thread, folderReason, (ref) => openThreadWorkspaceDialog(ref, "project"))}
+      />
+      {children}
+    </>
+  );
+}
+
+function MoveMenu({
+  label,
+  name,
+  icon: Icon,
+  action,
+  reason,
+  open,
+}: {
+  label: string;
+  name: string;
+  icon: typeof MonitorIcon;
+  action: string;
+  reason: string | null;
+  open: (() => void) | undefined;
+}) {
+  return (
+    <Menu>
       <SharedTooltipTrigger
-        render={<span className="inline-flex" />}
-        label={machineReason ?? machineLabel}
+        label={label}
+        render={<MenuTrigger render={<ComposerControl size="xs" aria-label={label} />} />}
       >
-        <ComposerControl
-          size="xs"
-          aria-label={machineLabel}
-          aria-description={machineReason ?? undefined}
-          disabled={!!machineReason}
-          onClick={change}
-        >
-          <MonitorIcon />
-          <span className="hidden max-w-24 truncate @[25rem]:inline">{machine}</span>
-        </ComposerControl>
+        <Icon aria-hidden className="size-3" />
+        <ComposerContextLabel>{name}</ComposerContextLabel>
       </SharedTooltipTrigger>
-      <SharedTooltipTrigger
-        render={<span className="inline-flex" />}
-        label={folderReason ?? folderLabel}
-      >
-        <ComposerControl
-          size="xs"
-          aria-label={folderLabel}
-          aria-description={folderReason ?? undefined}
-          disabled={!!folderReason}
-          onClick={() => openThreadWorkspaceDialog(thread, "project")}
-        >
-          <FolderIcon />
-          <span className="hidden max-w-32 truncate @[25rem]:inline">{folder}</span>
-        </ComposerControl>
-      </SharedTooltipTrigger>
-      <div className="flex @max-[25rem]:[&_[data-composer-control-label]]:sr-only">{children}</div>
-    </div>
+      <MenuPopup align="start" {...composerFloatingLayerProps}>
+        <MenuItem disabled={!!reason} onClick={open}>
+          <Icon />
+          <span className="flex flex-col">
+            {action}
+            {reason ? <span>{reason}</span> : null}
+          </span>
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
   );
 }
 

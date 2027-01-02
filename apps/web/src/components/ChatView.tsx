@@ -2,7 +2,7 @@ import {
   composerRequiresModifier,
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
-import { workMenu } from "./chat/ComposerMachine";
+import { footerMenus, workMenu, workspaceOnly } from "./chat/ComposerMachine";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -4240,7 +4240,6 @@ export default function ChatView(props: ChatViewProps) {
   }
 
   const locked = machineLocked || Boolean(draftThread?.promotedTo);
-  const inlineMenus = !!draftId && !showComposerContextStrip;
   const machines = workMenu(activeProject, draftId, activeThreadShell, hasActiveSubagents, locked);
   const rightPanelContent = activeThreadRef ? (
     <ThreadRightPanelSurfaceContent
@@ -4747,7 +4746,6 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                machineChoice={inlineMenus ? machines : undefined}
                                 embedded={embedded}
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
@@ -4879,6 +4877,7 @@ export default function ChatView(props: ChatViewProps) {
                                 permissionsShownInStrip={
                                   showComposerContextStrip && !isServerThread
                                 }
+                                {...footerMenus(machines)}
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
                                 composerFilesRef={composerFilesRef}
@@ -5002,6 +5001,7 @@ export default function ChatView(props: ChatViewProps) {
                                           />
                                         ),
                                       })}
+                                  {...workspaceOnly()}
                                 />
                               </div>
                             )}

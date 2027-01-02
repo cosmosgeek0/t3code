@@ -35,20 +35,12 @@ import { composerFloatingLayerProps } from "./composerEventScope";
 import { workFolders, canPickNatively, parentFolder } from "./workFolder";
 import { toastManager } from "../ui/toast";
 
-export function stripIndicator(layout: string, draftId: DraftId | undefined) {
-  return layout === "composer" && draftId
-    ? { activeEnvironment: null, canPickEnvironment: false }
-    : {};
+export function stripIndicator(layout: string) {
+  return layout === "composer" ? { activeEnvironment: null, canPickEnvironment: false } : {};
 }
 
-export function draftMenus(
-  draftId: DraftId | undefined,
-  project: EnvironmentProject,
-  locked: boolean,
-) {
-  return draftId ? (
-    <DraftMenus key={draftId} project={project} draftId={draftId} locked={locked} />
-  ) : null;
+export function skipEmptyStrip(git: boolean, trailing: React.ReactNode) {
+  return !git && !trailing;
 }
 
 export function DraftMenus({

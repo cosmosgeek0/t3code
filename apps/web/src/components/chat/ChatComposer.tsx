@@ -5190,6 +5190,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const access = accessFor(compatibleRuntimeMode, compatibleRuntimeModeOptions);
   const modes = access(handleRuntimeModeChange, runtimeModeLimitsFor);
   const work = workControls(props.machineChoice, routeThreadRef, modes);
+  const workBusy = isSendBusy || phase === "running" || requiresSelections;
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
@@ -5680,7 +5681,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               message={providerInputSubmissionError?.message ?? composerSubmissionError}
             />
 
-            {work(isSendBusy || phase === "running" || requiresSelections)}
             {isComposerCollapsedMobile &&
             speechInput.state.phase === "idle" &&
             // A model download reports in this footer, and its failure opens the setup dialog from it.
@@ -5697,7 +5697,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {work(workBusy, composerAttachButton)}
                 {keys.length > 0 ? (
                   <Button
                     type="button"
@@ -5798,6 +5798,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       !restingControlsVisible && "invisible",
                     )}
                   >
+                    {work(workBusy, null)}
                     {composerControls}
                   </div>
                 </div>
