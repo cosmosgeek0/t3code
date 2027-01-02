@@ -3,7 +3,7 @@ import { FileTextIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { openAgentFile } from "../files/FilePreviewDialog";
 import { agentRulesFileAtom, rulesTabPath } from "./AgentRulesFile";
 
 const TITLE = "Agent rules";
@@ -15,7 +15,7 @@ export function AgentRules({ Item }: { Item: ComponentType<ItemProps> }) {
   if (!ref || !project) return null;
   const open = () => {
     const path = rulesTabPath(project, ref.environmentId);
-    useRightPanelStore.getState().openFile(ref, path, undefined, "kept");
+    openAgentFile(ref, path);
   };
   return <Item icon={<FileTextIcon />} label={TITLE} onClick={open} />;
 }

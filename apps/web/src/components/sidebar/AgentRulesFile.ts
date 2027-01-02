@@ -1,10 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { AuthFilesystemReadScope, AuthFilesystemWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 
 import { isElectron } from "~/env";
-import type { RightPanelSurface } from "~/rightPanelStore";
+import {
+  nextFileRevealRequestId,
+  rightPanelHostRef,
+  type RightPanelSurface,
+  useRightPanelStore,
+} from "~/rightPanelStore";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "~/state/presentation";
 import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { environmentProjects, projectEnvironment } from "~/state/projects";
@@ -59,13 +67,43 @@ export function useRulesTabProps(
   host: EnvironmentId,
   pending: (path: string, value: boolean) => void,
 ) {
+  const file = surface.kind === "file" && !surface.attachment ? surface : null;
+  return useAgentDialog(file, host, pending);
+}
+
+export function useAgentDialog(
+  file: { readonly relativePath: string } | null,
+  host: EnvironmentId,
+  pending: (path: string, value: boolean) => void,
+) {
   const project = useAtomValue(rulesProjectAtom);
-  if (!project || surface.kind !== "file" || surface.attachment) return {};
+  if (!project || !file) return {};
   const path = rulesTabPath(project, host);
-  if (surface.relativePath !== path) return {};
+  if (file.relativePath !== path) return {};
   return {
     ...project,
     relativePath: NAME,
     onPendingChange: (_path: string, value: boolean) => pending(path, value),
+  };
+}
+
+type FileDialog = {
+  readonly threadKey: string;
+  readonly value: {
+    readonly relativePath: string;
+    readonly line: number | undefined;
+    readonly revealRequestId: number;
+  };
+};
+
+// These explicit dialog actions are independent of the preference for ordinary chat links.
+export function agentFileOpener(dialog: Atom.Writable<FileDialog | null>) {
+  return (thread: ScopedThreadRef, relativePath: string) => {
+    const host = rightPanelHostRef(thread);
+    useRightPanelStore.getState().markUserAction(host);
+    appAtomRegistry.set(dialog, {
+      threadKey: scopedThreadKey(host),
+      value: { relativePath, line: undefined, revealRequestId: nextFileRevealRequestId() },
+    });
   };
 }

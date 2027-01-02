@@ -13,6 +13,8 @@ import { page } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { FilePreviewDialogHost } from "../files/FilePreviewDialog";
 import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { agentRulesFileAtom, rulesProjectAtom, useRulesTabProps } from "./AgentRulesFile";
@@ -53,18 +55,39 @@ function footer(path: string, available = true) {
   );
 }
 
-it.each(["local", "remote"])("opens one kept rules tab in a %s chat", async (host) => {
+it.each(["local", "remote"])("opens the dialog then one kept rules tab in a %s chat", async (host) => {
   const ref = { environmentId: EnvironmentId.make(host), threadId: ThreadId.make("chat") };
   const state = () => selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
   const path = (host === "local" ? "" : "local:") + "/Users/test/.agents/AGENTS.md";
   useRightPanelStore.getState().openBrowser(ref, "browser");
   await using screen = await footer(`/${host}/chat`);
+  await using dialog = await render(
+    <AppAtomRegistryProvider>
+      <FilePreviewDialogHost
+        threadRef={ref}
+        workspaceRoot="/chat"
+        projectName="Chat"
+        projectId={undefined}
+        composerDraftTarget={ref}
+        keybindings={[]}
+        availableEditors={[]}
+        pendingSurfaceIds={new Set()}
+        onPendingChange={() => {}}
+        workspaceMutationId={null}
+      />
+    </AppAtomRegistryProvider>,
+  );
   const trigger = screen.getByRole("button", { name: "Agent rules" });
   await expect.element(trigger).toBeVisible();
   expect(trigger.element().closest('[data-slot="sidebar-footer"]')).toBeTruthy();
   const previous = trigger.element().closest("li")?.previousElementSibling;
   expect(previous?.querySelector("button")?.getAttribute("aria-label")).toBe("Wrapped 2026");
   await trigger.click();
+  await expect.element(page.getByRole("dialog", { name: path })).toBeVisible();
+  expect(document.querySelector('[data-slot="sheet-popup"]')).toBeNull();
+  expect(state().surfaces.map((entry) => entry.kind)).toEqual(["preview"]);
+  const panel = page.getByRole("button", { name: "Open in panel" });
+  await panel.click();
   expect(state().isOpen).toBe(true);
   expect(state().activeSurfaceId).toBe(`file:${path}`);
   const file = state().surfaces.find((entry) => entry.kind === "file");
@@ -74,6 +97,7 @@ it.each(["local", "remote"])("opens one kept rules tab in a %s chat", async (hos
   useRightPanelStore.getState().openBrowser(ref, "browser");
   expect(state().activeSurfaceId).not.toBe(file.id);
   await trigger.click();
+  await panel.click();
   expect(state().activeSurfaceId).toBe(file.id);
   expect(state().surfaces).toHaveLength(2);
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
