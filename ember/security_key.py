@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -238,6 +239,14 @@ class Operation(UserInteraction):
                     if len(selected.get_assertions()) != 1:
                         raise Rejected("accounts")
                     response = selected.get_response(0)
+                    allowed = opts.allow_credentials or []
+                    # CTAP permits omission of the ID when a single credential was requested.
+                    if response.credential_id is None and len(allowed) == 1:
+                        response = replace(response, credential_id=allowed[0].id)
+                    if not response.credential_id or (
+                        allowed and all(entry.id != response.credential_id for entry in allowed)
+                    ):
+                        raise Rejected("denied")
                 value = serialize(op, rp, response, required)
             if not self.stop.is_set():
                 self.update("done", credential=value)
@@ -278,13 +287,15 @@ class Channel:
         else:
             if cmd == "begin" and self.operation is None:
                 self.operation = Operation()
-                threading.Thread(target=self.operation.run, args=(message["request"],), daemon=True).start()
+                self.worker = threading.Thread(target=self.operation.run, args=(message["request"],), daemon=True)
+                self.worker.start()
             elif self.operation is None:
                 raise Rejected("denied")
             elif cmd == "pin":
                 self.operation.submit(message.pop("pin"))
             elif cmd == "cancel":
                 self.operation.cancel()
+                self.worker.join(0.45)
             elif cmd != "poll":
                 raise Rejected("invalid")
             out = self.operation.state

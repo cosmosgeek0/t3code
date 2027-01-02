@@ -56,13 +56,15 @@ export async function makeExchange(
   }
   let next = 0;
   return async (packet) => {
-    signal.throwIfAborted();
+    // A dismissed modal must be able to cancel a pending USB operation.
+    const guard = packet.action === "cancel" ? AbortSignal.timeout(900) : signal;
+    guard.throwIfAborted();
     const n = next;
     next += 2;
     const data = encoder.encode(JSON.stringify(packet));
     try {
       const sealed = await crypto.subtle.encrypt(params(n), key, data);
-      signal.throwIfAborted();
+      guard.throwIfAborted();
       const response = await fetch(url + "/step", {
         method: "POST",
         credentials: "omit",
@@ -71,7 +73,7 @@ export async function makeExchange(
         referrerPolicy: "no-referrer",
         headers: { "Content-Type": "application/octet-stream" },
         body: sealed,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+        signal: AbortSignal.any([guard, AbortSignal.timeout(4000)]),
       });
       if (!response.ok) throw new Error("Unavailable");
       const result = await crypto.subtle.decrypt(params(n + 1), key, await response.arrayBuffer());
@@ -159,7 +161,11 @@ export async function performWithUsbKey(request: KeyRequest, ui: KeyPrompt, sign
       );
       if (!available) continue;
       if ((await send({ action: "ready" })).phase !== "ready") break;
-      return await runCeremony(request, ui, signal, send);
+      try {
+        return await runCeremony(request, ui, signal, send);
+      } finally {
+        if (signal.aborted) await send({ action: "cancel" }).catch(() => {});
+      }
     }
     throw new Error("Helper unavailable");
   } finally {

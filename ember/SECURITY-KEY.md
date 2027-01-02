@@ -43,6 +43,14 @@ direct attestation stay with the browser. Use browser keeps the site's normal
 sign-in flow. Multiple discoverable accounts require choosing a username on the site.
 A remote headless tab has no access to this Mac's key.
 
+## What has to be tested with a person
+
+A public WebAuthn.io request can reach the PIN or touch stage without the user,
+and tests can exercise the complete dialog with a stand-in device. Neither
+proves that a site accepted a signature. Only the owner can verify an actual
+registration and sign-in after the matching interface loads. Keep a working
+Cloudflare session open throughout this check.
+
 ## Remove
 
 After cancelling any outstanding operation, remove the dedicated helper and

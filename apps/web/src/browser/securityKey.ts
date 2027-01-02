@@ -61,6 +61,7 @@ async function promptForKey(
   isCurrent: () => boolean,
   evaluate: (expr: string) => Promise<unknown>,
   life: AbortSignal,
+  perform: typeof performWithUsbKey,
 ) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -87,7 +88,7 @@ async function promptForKey(
     if (!isCurrent()) return { action: "cancel" };
     ui.prompt.message("Waiting for your security key…");
     const { origin, operation, publicKey } = request;
-    const credential = await performWithUsbKey({ origin, operation, publicKey }, ui.prompt, signal);
+    const credential = await perform({ origin, operation, publicKey }, ui.prompt, signal);
     signal.throwIfAborted();
     return { action: "done", credential };
   } catch (error) {
@@ -116,6 +117,15 @@ export function attachSecurityKey(guest: Guest, isVisible: () => boolean) {
     !navigator.locks
   )
     return () => {};
+  return watchKeyGuest(guest, isVisible, hasKeySupport, performWithUsbKey);
+}
+
+export function watchKeyGuest(
+  guest: Guest,
+  isVisible: () => boolean,
+  supportedHere: typeof hasKeySupport,
+  perform: typeof performWithUsbKey,
+) {
   let current: AbortController | undefined;
   let detached = false;
   let supported: Promise<boolean> | undefined;
@@ -138,7 +148,7 @@ export function attachSecurityKey(guest: Guest, isVisible: () => boolean) {
     current = controller;
     const alive = () =>
       !detached && !controller.signal.aborted && guest.isConnected && read() === origin;
-    if (!(await (supported ??= hasKeySupport())) || !alive()) return;
+    if (!(await (supported ??= supportedHere())) || !alive()) return;
     const channel = randomUUID();
     if ((await guest.executeJavaScript(installKeyScript(channel))) !== true) return;
     const evaluate = (expr: string) => guest.executeJavaScript(inGuest(origin, channel, expr));
@@ -160,7 +170,7 @@ export function attachSecurityKey(guest: Guest, isVisible: () => boolean) {
           { ifAvailable: true },
           async (lock) => {
             if (!lock || !eligible()) return { action: "cancel" };
-            return promptForKey(req, eligible, evaluate, controller.signal);
+            return promptForKey(req, eligible, evaluate, controller.signal, perform);
           },
         );
       }
