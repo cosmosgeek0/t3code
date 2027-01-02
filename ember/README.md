@@ -31,6 +31,12 @@ helper and the updater through T3 when it needs them, and they end with T3. They
 things that are not theirs: T3's GitHub sign-in (the updater) and Codex's ChatGPT sign-in (the
 helper). Neither is ever printed, stored or sent anywhere but GitHub's API and ChatGPT.
 
+When a local chat shows machine load on the Mac, the interface starts `ember/gpu_sampler.py`
+in a hidden T3 terminal. It reads GPU use with macOS `ioreg` every three seconds and replaces
+`gpu.json` in the interface folder with the percentage and time. The card reads it like the
+update notice and drops readings after ten seconds. A lock beside the folder keeps only one
+sampler running. It stops when its T3 parent exits. Remote chats never show this Mac’s GPU.
+
 **On GitHub**, in `cosmosgeek0/t3code`:
 
 - `main` mirrors official T3. `custom` is the newest official Nightly plus our changes, and is

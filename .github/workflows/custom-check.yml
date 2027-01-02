@@ -74,7 +74,7 @@ jobs:
       - name: Touch points with official T3
         run: python3 -I ember/hooks.py check
 
-      - name: Test the helper, the updater and the touch-point list
+      - name: Test the GPU sampler, the helper, the updater and the touch-point list
         # Includes same-version staging, Load now, rollback and next-version isolation.
         run: python3 -m unittest discover -s ember -v
 
