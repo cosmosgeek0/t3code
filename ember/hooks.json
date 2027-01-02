@@ -3,8 +3,13 @@
   "hooks": [
     {
       "file": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
-      "lines": 4,
-      "feature": "Navigate Home to the T3 start screen and keep the destination picker on New thread"
+      "lines": 5,
+      "feature": "Take Home to the start screen and show the machine and folder picker for New thread"
+    },
+    {
+      "file": "apps/web/src/commandPaletteBus.ts",
+      "lines": 2,
+      "feature": "Offer New thread in to the sidebar picker when mounted"
     },
     {
       "file": "apps/web/src/appInit.tsx",
@@ -68,18 +73,13 @@
     },
     {
       "file": "apps/web/src/components/ChatView.tsx",
-      "lines": 5,
-      "feature": "Pass the project, draft routing and thread state to the machine menu"
+      "lines": 4,
+      "feature": "Pass the draft, project and thread state to the work controls"
     },
     {
       "file": "apps/web/src/components/chat/ChatComposer.tsx",
-      "lines": 4,
-      "feature": "Offer the machine choice in the composer"
-    },
-    {
-      "file": "apps/web/src/components/chat/ComposerAttachmentStrip.tsx",
-      "lines": 5,
-      "feature": "Show Machine alongside Files, Folder and Secret"
+      "lines": 6,
+      "feature": "Show Machine, Folder and Access above the attachment row"
     },
     {
       "file": "apps/web/src/components/chat/ThreadHandoffDialog.tsx",

@@ -95,6 +95,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        {home.picker}
         <SidebarHeaderIconButton {...home.button} />
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
