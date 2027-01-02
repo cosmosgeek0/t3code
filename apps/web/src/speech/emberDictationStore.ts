@@ -12,6 +12,8 @@ export type SavedTake = {
   readonly samples: number;
   readonly checkpoint?: Checkpoint;
   readonly nativeText?: string;
+  /** On uncertain insertion, only offer recovery to the still-unchanged draft. */
+  readonly beforeInsert?: string | null;
 };
 
 type Page = Float32Array<ArrayBuffer>;

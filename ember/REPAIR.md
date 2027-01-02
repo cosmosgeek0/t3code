@@ -105,7 +105,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
 | `speech/browserVoiceInput.ts` | 3 | Transcribe at pauses for destinations without native streaming. |
 | `speech/browserPcmCapture.ts` | 7 | Save incoming dictation audio and recover without opening the microphone. |
-| `speech/voiceInputSession.ts` | 9 | Tie dictation recovery to its recording and the original audio permission. |
+| `speech/voiceInputSession.ts` | 10 | Tie dictation recovery to its recording and the original audio permission. |
 | `speech/useEnvironmentSpeechInput.ts` | 4 | Connect recovery and streaming previews only to the original composer draft. |
 | `composerDraftStore.ts` | 2 | Flush a dictated draft before deleting its recovery audio. |
 | `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. Offer recovery inside the composer. |

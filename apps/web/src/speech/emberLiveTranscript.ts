@@ -108,6 +108,9 @@ class Phrases {
         const samples = frames.reduce((n, frame) => n + frame.length, 0);
         let words = "";
         if (voiced) {
+          // Stop can flush just a few milliseconds after a pause. A provider can reject
+          // this as too short. Pad in the request only, never in our sample offsets.
+          if (samples < HZ) frames.push(new Float32Array(HZ - samples));
           const url = URL.createObjectURL(new Blob(frames, { type: "application/octet-stream" }));
           try {
             words = (await this.recognize(url, { signal: this.signal })).trim();
@@ -120,11 +123,22 @@ class Phrases {
           text: join(this.checkpoint.text, words),
           through: this.checkpoint.through + samples,
         };
-        this.save(this.checkpoint);
+        // A journal or preview failure must not be reported as a failed recognition.
+        try {
+          this.save(this.checkpoint);
+        } catch {
+          // The next phrase can still build on the in-memory checkpoint.
+        }
       })
       .catch((cause: unknown) => {
         this.error = { cause };
-        if (!this.signal.aborted) this.interrupted?.();
+        if (!this.signal.aborted) {
+          try {
+            this.interrupted?.();
+          } catch {
+            // A notification is optional. Keep the original service error for Retry.
+          }
+        }
       });
   }
 

@@ -328,12 +328,13 @@ export class VoiceInputSession {
       readDraft: (): VoiceDraftSnapshot | null => {
         const target = this.target;
         const draft = target?.readDraft();
+        this.dictation.rememberDraft(draft?.text);
         return target && draft ? { ownerKey: target.ownerKey, ...draft } : null;
       },
       commitDraft: (text, selection) => {
         const ownerKey = this.target?.ownerKey ?? null;
         this.target?.commitDraft(text, selection);
-        this.dictation.committed(this.target, text);
+        if (!this.dictation.committed(this.target, text)) return;
         if (ownerKey !== null && this.pendingSubmission?.ownerKey === ownerKey) {
           this.pendingSubmission.text = text;
         }

@@ -23,7 +23,7 @@
     },
     {
       "file": "apps/web/src/speech/voiceInputSession.ts",
-      "lines": 9,
+      "lines": 10,
       "feature": "Tie dictation recovery to its recording and the original audio permission"
     },
     {

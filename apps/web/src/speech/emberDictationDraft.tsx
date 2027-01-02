@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SpeechStreamText } from "@t3tools/contracts/speech";
 import { Button } from "../components/ui/button";
-import type { dictationControls } from "./emberDictation";
+import { mayRestore, type dictationControls } from "./emberDictation";
 import { savedTakes, type SavedTake } from "./emberDictationStore";
 
 const LIVE = "Dictation preview";
@@ -60,14 +60,16 @@ function Draft({ session, target, owner, disabled }: NonNullable<Controls>) {
     void savedTakes(owner)
       .then((list) => {
         if (active && dictation.read().revision === revision) {
-          setTake(list.find((item) => item.grant === session.key.grantId));
+          const matches = (item: SavedTake) =>
+            item.grant === session.key.grantId && mayRestore(item, target);
+          setTake(list.find(matches));
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [dictation, owner, ready, revision, session]);
+  }, [dictation, owner, ready, revision, session, target]);
 
   if (!ready) {
     if (session.ownerKey !== owner) return null;

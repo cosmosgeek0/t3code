@@ -1,3 +1,4 @@
+import * as Hash from "effect/Hash";
 import type {
   PreparedVoiceTranscription,
   VoiceInputState,
@@ -19,6 +20,21 @@ const BUSY = "This recording is open in another window.";
 const PAUSED = "Transcription paused. Still recording. Stop and retry to finish.";
 const UNAVAILABLE = "Couldn’t recover this recording. Check your voice settings and try again.";
 const PAGE_SAMPLES = 8_000;
+
+// A fingerprint is enough to reject a second insertion. Never journal the user's typed draft.
+function stamp(text: string | undefined) {
+  return text === undefined ? null : text.length + "-" + Hash.string(text);
+}
+
+export function mayRestore(take: SavedTake, target: () => VoiceInputTarget) {
+  if (take.beforeInsert === undefined) return true;
+  if (take.beforeInsert === null) return false;
+  try {
+    return stamp(target().readDraft()?.text) === take.beforeInsert;
+  } catch {
+    return false;
+  }
+}
 
 // A second window must never recover or discard an in-progress take.
 function hold(id: string) {
@@ -49,7 +65,8 @@ class Recording {
   private readonly warn: () => void;
   retained = false;
   phrases: LiveTranscript | undefined;
-  committed = false;
+  before: string | undefined;
+  keep = false;
 
   constructor(info: SavedTake, replay: boolean, warn: () => void) {
     this.info = info;
@@ -89,6 +106,12 @@ class Recording {
       updated: Date.now(),
       ...(checkpoint ? { checkpoint } : { nativeText: text }),
     };
+    this.writes = saveTake(this.info).catch(this.warn);
+  }
+
+  preserve() {
+    this.keep = true;
+    this.info = { ...this.info, beforeInsert: stamp(this.before) };
     this.writes = saveTake(this.info).catch(this.warn);
   }
 
@@ -135,7 +158,13 @@ export class EmberDictation {
 
   private changed(warning = this.snapshot.warning, preview = this.snapshot.preview) {
     this.snapshot = { revision: this.snapshot.revision + 1, warning, preview };
-    for (const notify of this.listeners) notify();
+    for (const notify of this.listeners) {
+      try {
+        notify();
+      } catch {
+        // An unmounted preview must not interrupt T3's voice controller.
+      }
+    }
   }
 
   private readonly failed = () => {
@@ -143,6 +172,14 @@ export class EmberDictation {
   };
 
   transition(state: VoiceInputState, target: VoiceInputTarget | null) {
+    try {
+      this.observe(state, target);
+    } catch {
+      this.failed();
+    }
+  }
+
+  private observe(state: VoiceInputState, target: VoiceInputTarget | null) {
     if (state.phase === "preparing") {
       if (this.current?.retained && this.current.info.owner === target?.ownerKey) {
         this.current.retained = false;
@@ -182,8 +219,7 @@ export class EmberDictation {
     }
     if (state.phase === "idle") {
       // Dismissing an error is not permission to discard its only recording.
-      const remove = current.committed ? flushDictationDraft() : !current.retained;
-      this.detach(remove);
+      this.detach(!current.keep && !current.retained);
     }
   }
 
@@ -196,7 +232,13 @@ export class EmberDictation {
     if (!current || current.retained || current.replay) return;
     const previous = this.snapshot.preview;
     const preview = advancePreview(previous, update);
-    if (previous.committed !== preview.committed) current.saveText(preview.committed);
+    if (previous.committed !== preview.committed) {
+      try {
+        current.saveText(preview.committed);
+      } catch {
+        this.failed();
+      }
+    }
     if (previous !== preview) this.changed(undefined, preview);
   }
 
@@ -228,7 +270,11 @@ export class EmberDictation {
   }
 
   capture(samples: Float32Array<ArrayBuffer>) {
-    this.current?.capture(samples);
+    try {
+      this.current?.capture(samples);
+    } catch {
+      this.failed();
+    }
   }
 
   get replaying() {
@@ -244,17 +290,35 @@ export class EmberDictation {
   }
 
   flush() {
-    return this.current?.flush();
+    try {
+      return this.current?.flush();
+    } catch {
+      this.failed();
+    }
   }
 
+  rememberDraft(text: string | undefined) {
+    if (this.current) this.current.before = text;
+  }
+
+  // T3 has already called the editor. Its storage can lag behind or normalize rich text.
+  // A false result only withholds a queued Send. It must never turn Stop into Retry.
   committed(target: VoiceInputTarget | null, text: string) {
-    if (!this.current) return;
-    // The editor can decline a replacement if a paste or a draft switch won the race.
-    // Fail before releasing a queued send, leaving both audio and words recoverable.
-    if (this.current.info.owner !== target?.ownerKey || target.storedDictation?.() !== text) {
-      throw new Error(UNAVAILABLE);
+    const current = this.current;
+    if (!current) return true;
+    try {
+      if (current.info.owner === target?.ownerKey && target.storedDictation?.() === text) {
+        if (flushDictationDraft()) return true;
+      }
+    } catch {
+      // Keep the audio if checking the draft or flushing it was inconclusive.
     }
-    this.current.committed = true;
+    try {
+      current.preserve();
+    } catch {
+      current.keep = true;
+    }
+    return false;
   }
 
   detach(remove = false) {
@@ -265,7 +329,7 @@ export class EmberDictation {
   }
 
   async recover(take: SavedTake, session: VoiceInputSession, target: VoiceInputTarget) {
-    if (this.next || this.current) return;
+    if (this.next || this.current || !mayRestore(take, () => target)) return;
     if (
       !target.storedDictation ||
       target.attachRecording ||

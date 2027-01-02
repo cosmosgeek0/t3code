@@ -1,3 +1,8 @@
+import { createRef } from "react";
+import {
+  ComposerPromptEditorTiptap,
+  type ComposerPromptEditorHandle,
+} from "../components/ComposerPromptEditorTiptap";
 import { expect, it, vi } from "vite-plus/test";
 import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -469,7 +474,8 @@ it("keeps the words and blocks a queued send if the editor refuses a replacement
   await session.start({ ...draft.target, commitDraft() {} });
   phrase(audio, 1);
   expect(session.queueSubmission(draft.target.ownerKey, submit)).toBe(true);
-  await vi.waitFor(() => expect(session.state.phase).toBe("error"));
+  await vi.waitFor(() => expect(session.state.phase).toBe("idle"));
+  expect(session.state.error).toBeNull();
   expect(submit).not.toHaveBeenCalled();
   const [take] = await savedTakes(draft.target.ownerKey);
   expect(take!.checkpoint?.text).toBe("saved");
@@ -580,6 +586,14 @@ it("keeps a successful Stop when the stored chat prompt lags behind its editor",
   await session.stop();
   expect(chat.commits).toEqual([chat.before + " result"]);
   expect(session.state).toMatchObject({ phase: "idle", error: null });
+  expect(session.state.hasRetainedRetry).not.toBe(true);
+  const [saved] = await savedTakes(chat.target.ownerKey);
+  expect(saved!.checkpoint?.text).toBe("result");
+  const fresh = audio.open();
+  await fresh.dictation.recover(saved!, fresh, chat.target);
+  expect(chat.commits).toEqual([chat.before + " result"]);
+  expect(audio.microphone).toHaveBeenCalledOnce();
+  await fresh.dictation.discard(saved!);
 });
 
 it("keeps accepted words and the short last syllable when the service rejects tiny audio", async () => {
@@ -596,4 +610,64 @@ it("keeps accepted words and the short last syllable when the service rejects ti
   await session.stop();
   expect(session.state).toMatchObject({ phase: "idle", error: null });
   expect(chat.commits).toEqual([chat.before + " first last"]);
+});
+
+it("treats the inline Tab suggestion as a placeholder, never a part of dictation", async () => {
+  const ref = createRef<ComposerPromptEditorHandle>();
+  const suggestion = "Run the tests";
+  using audio = audioSource(async () => "actual words");
+  const session = audio.open();
+  const thread = scopeThreadRef(EnvironmentId.make("aws"), ThreadId.make("chat"));
+  const draft = editor(scopedThreadKey(thread));
+  const view = (value: string, offer: boolean) => (
+    <ComposerPromptEditorTiptap
+      editorRef={ref}
+      value={value}
+      cursor={value.length}
+      richTextEnabled
+      contextRecords={new Map()}
+      skills={[]}
+      disabled={false}
+      offerId={offer ? "pending" : null}
+      placeholder={offer ? suggestion : ""}
+      placeholderSuffix={offer ? <kbd>Tab</kbd> : null}
+      onChange={() => {}}
+      onPaste={() => {}}
+    />
+  );
+  await using screen = await render(view("", true));
+  await expect.element(screen.getByText(suggestion)).toBeVisible();
+  const readDraft = () => ({
+    text: ref.current!.readSnapshot().value,
+    selection: ref.current!.readSelectionRange("dictation"),
+  });
+  expect(readDraft().text).toBe("");
+  await session.start({ ...draft.target, readDraft });
+  await screen.rerender(view("", false));
+  phrase(audio, 1);
+  await session.stop();
+  expect(session.state.phase).toBe("idle");
+  expect(draft.commits).toEqual(["actual words"]);
+  await screen.rerender(view(draft.commits[0]!, false));
+  await expect.element(screen.getByRole("textbox")).toHaveTextContent("actual words");
+});
+
+it("keeps a successful result when the recovery check itself throws", async () => {
+  using chat = existingChat();
+  using audio = audioSource(async () => "once");
+  const session = audio.open();
+  await session.start({
+    ...chat.target,
+    storedDictation: () => {
+      throw new Error("draft is not readable");
+    },
+  });
+  phrase(audio, 1);
+  await session.stop();
+  expect(session.state).toMatchObject({ phase: "idle", error: null });
+  const [saved] = await savedTakes(chat.target.ownerKey);
+  expect(saved!.samples).toBe(96_000);
+  await session.dictation.recover(saved!, session, chat.target);
+  expect(chat.commits).toEqual([chat.before + " once"]);
+  await session.dictation.discard(saved!);
 });
