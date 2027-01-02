@@ -511,6 +511,8 @@ import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
+import { ComposerActivityPill, composerFooter } from "./chat/ComposerActivityPill";
+import { composerApprovals } from "./chat/RefurnishRequests";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
@@ -4162,6 +4164,7 @@ export default function ChatView(props: ChatViewProps) {
           attention={attentionNow}
           work={shownWorkNow}
           goal={goalNow}
+          {...composerFooter(composerMounted)}
         />
         {threadStatusLine}
         {pendingGuestMessageCount > 0 && isServerThread && activeThread ? (
@@ -4499,6 +4502,10 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
                   pendingApprovals={pendingApprovals}
+                  {...composerApprovals(
+                    pendingApprovals,
+                    composerMounted && !activePendingUserInput ? activePendingApproval : null,
+                  )}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
                   onRespondToApproval={onRespondToApprovalStable}
@@ -4695,6 +4702,49 @@ export default function ChatView(props: ChatViewProps) {
                       />
                     )}
                     <div className="relative">
+                      {composerMounted && (
+                        <ComposerActivityPill
+                          key={routeThreadKey}
+                          environmentId={environmentId}
+                          agents={
+                            subagentsSurfaceAvailable && activeCaptain === null
+                              ? {
+                                  currentThreadId: activeThread.id,
+                                  projection: serverProjection,
+                                  shells: childSubagentShells,
+                                  reopenedRemoteTaskIds: reopenedRemoteTasks,
+                                  excludedChildIds,
+                                }
+                              : null
+                          }
+                          runId={activeRunningTurnId ?? activeActivityRun?.runId ?? null}
+                          work={shownWorkNow}
+                          attention={attentionNow}
+                          goal={goalNow}
+                          startup={
+                            providerStartingRun?.providerStartingLabelMsg
+                              ? messages(providerStartingRun.providerStartingLabelMsg)
+                              : null
+                          }
+                          working={isWorking && captainView === null}
+                          compacting={isCompacting && captainView === null}
+                          startedAt={activeWorkStartedAt}
+                          threadRef={routeThreadDetailRef}
+                          workspaceRoot={activeWorkspaceRoot}
+                          checkpoints={turnDiffSummaries}
+                          onAgents={addSubagentsSurfaceStable}
+                          onChanges={
+                            diffAvailable
+                              ? () => openChangesFromThreadPanelStable(null, "branch")
+                              : undefined
+                          }
+                          scroll={
+                            showScrollToBottom
+                              ? { summary: scrollToEndSummary, onClick: () => scrollToEnd(true) }
+                              : null
+                          }
+                        />
+                      )}
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
@@ -4845,6 +4895,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 environmentUnavailable={activeEnvironmentUnavailableState}
                                 activePendingApproval={activePendingApproval}
+                                onRespondToApproval={onRespondToApprovalStable}
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}
                                 pendingUserInputs={pendingUserInputs}
