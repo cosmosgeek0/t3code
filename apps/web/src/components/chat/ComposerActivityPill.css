@@ -128,11 +128,6 @@
   --arrow-half: 15.5px;
   padding-inline: 0;
 }
-:is([data-chat-composer-dictation-pill], [data-voice-indicator])
-  [data-activity="summary"]:has([data-activity="dictation"]) {
-  --arrow-half: 15px;
-  padding-inline: 3px;
-}
 [data-activity="summary"][data-paired]::before,
 [data-activity="summary"][data-paired]::after {
   content: "";
@@ -155,18 +150,6 @@
 }
 [data-activity="frame"][data-expanded="true"] [data-activity="main"] {
   border-radius: 0;
-}
-/* Balance the bookmark on the other side of an expanded question. */
-[data-activity="summary"]:has(
-  > [data-pending-user-input-toggle="expanded"] + [data-activity="stash"]
-) {
-  --stash-width: 42px;
-  & > [data-activity="main"] {
-    padding-inline-start: calc(13px + var(--stash-width));
-  }
-}
-[data-pending-user-input-toggle="expanded"] + [data-activity="stash"] {
-  min-width: var(--stash-width);
 }
 [data-activity="main"]:enabled,
 [data-activity="arrow"],
@@ -273,83 +256,6 @@
   color: var(--foreground);
   border-color: color-mix(in srgb, var(--foreground) 19%, transparent);
 }
-/* Fields in a question or request: a quiet surface that firms up on focus, with a thin ring. */
-[data-activity="question"] :is(textarea, [data-slot="input-group"], [data-slot="select-trigger"]) {
-  --pill-field-ring: var(--ring);
-  border-color: transparent;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
-  box-shadow: none;
-}
-[data-activity="question"] :is([data-slot="input-group"], [data-slot="select-trigger"])::before {
-  display: none;
-}
-[data-activity="question"] [data-slot="input-group"] {
-  font-size: 13px;
-}
-[data-activity="question"] [data-slot="input-group"]:has([aria-invalid="true"]) {
-  --pill-field-ring: color-mix(in srgb, var(--destructive) 64%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destructive) 36%, transparent);
-}
-[data-activity="question"]
-  :is(textarea, [data-slot="input-group"], [data-slot="select-trigger"]):is(
-    :focus-visible,
-    :has(input:focus-visible)
-  ) {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  box-shadow: inset 0 0 0 1px var(--pill-field-ring);
-}
-/* A question's or request's main action, and its quiet way out. A usage limit's resume and
-   snooze use the same pair in the pill's face. */
-:is([data-activity="question"], [data-limit-actions])
-  :is([data-activity="submit"], [data-activity="decline"]) {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 32px;
-  min-width: 32px;
-  padding-inline: 12px;
-  border: 0;
-  border-radius: 999px;
-  box-shadow: none;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-[data-activity="question"] [data-activity="submit"],
-[data-limit-actions] [data-activity="submit"] {
-  background: var(--foreground);
-  color: var(--app-theme-canvas, var(--background));
-}
-[data-activity="question"] [data-activity="submit"]:has(> svg:only-child) {
-  padding-inline: 0;
-}
-/* Outside the filled button, where a neutral ring still shows. */
-[data-activity="question"] [data-activity="submit"]:focus-visible {
-  outline-offset: 2px;
-}
-[data-activity="question"] [data-activity="decline"],
-[data-limit-actions] [data-activity="decline"] {
-  background: transparent;
-  color: var(--muted-foreground);
-}
-[data-activity="question"] [data-activity="decline"]:enabled:hover,
-[data-limit-actions] [data-activity="decline"]:enabled:hover {
-  background: color-mix(in srgb, var(--foreground) 10%, transparent);
-  color: var(--foreground);
-}
-:is([data-activity="question"], [data-limit-actions])
-  :is([data-activity="submit"], [data-activity="decline"]):enabled {
-  cursor: pointer;
-}
-:is([data-activity="question"], [data-limit-actions])
-  :is([data-activity="submit"], [data-activity="decline"]):disabled {
-  opacity: 0.4;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   [data-activity="main"],
   [data-activity="main"] > .truncate:not([data-activity="elapsed"]),
@@ -461,6 +367,7 @@
 
 [data-activity="anchor"][data-composer-status] {
   align-items: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
 }
 [data-composer-goal] [data-activity="controls"] {

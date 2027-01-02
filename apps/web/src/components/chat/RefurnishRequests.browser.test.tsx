@@ -112,3 +112,37 @@ it("opens a question first, answers it and keeps the dismissal action", async ()
   await screen.getByRole("button", { name: "Dismiss question without answering" }).click();
   expect(dismiss).toHaveBeenCalledExactlyOnceWith(question.requestId);
 });
+
+it("keeps provider labels, warnings and cancellation tied to the right request", async () => {
+  const respond = vi.fn(async () => {});
+  const custom: PendingApproval = {
+    ...approval,
+    requestId: RuntimeRequestId.make("provider"),
+    options: [
+      { decision: "accept", label: "Allow once", warning: "This changes a file" },
+      { decision: "decline", label: "Do not run" },
+      { decision: "cancel", label: "Cancel this turn" },
+    ],
+  };
+  await using screen = await render(popup({ approval: custom, onRespondToApproval: respond }));
+  await screen.getByRole("button", { name: "Command approval" }).click();
+  const allow = screen.getByRole("button", { name: "Allow once" });
+  await expect.element(allow).toHaveAttribute("aria-description", "This changes a file");
+  await allow.click();
+  expect(respond).toHaveBeenLastCalledWith(custom.requestId, "accept");
+  await screen.getByRole("button", { name: "Do not run" }).click();
+  expect(respond).toHaveBeenLastCalledWith(custom.requestId, "decline");
+  await screen.getByRole("button", { name: "More approval options" }).click();
+  await page.getByRole("menuitem", { name: "Cancel this turn" }).click();
+  expect(respond).toHaveBeenLastCalledWith(custom.requestId, "cancel");
+  expect(respond).toHaveBeenCalledTimes(3);
+});
+
+it("never exposes an approval action to a viewer without permission", async () => {
+  const respond = vi.fn(async () => {});
+  await using screen = await render(popup({ disabled: true, onRespondToApproval: respond }));
+  await screen.getByRole("button", { name: "Command approval" }).click();
+  await expect.element(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
+  expect(respond).not.toHaveBeenCalled();
+});

@@ -1,4 +1,5 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -13,7 +14,7 @@ it("keeps the full goal and usage behind its status and sends the native actions
   const goal = goalNowItem({
     threadId: ThreadId.make("paused"),
     goal: { status: "paused", objective, tokensUsed: 123 },
-    driver: "codex",
+    driver: ProviderDriverKind.make("codex"),
     isWorking: false,
     locale: "en",
     onSendCommand: async (text) => {

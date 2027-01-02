@@ -5293,7 +5293,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       )}
       <RefurnishRequests
         parked={composerSuggestionsVisible || dictationLevelFloats || isStashMenuOpen}
-        approval={activePendingApproval}
+        approval={incomingPendingUserInputs.length ? null : activePendingApproval}
         onRespondToApproval={props.onRespondToApproval}
         embedded={embedded}
         pendingUserInputs={pendingUserInputs}
