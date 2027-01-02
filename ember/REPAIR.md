@@ -79,6 +79,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 
 | Official file (under `apps/web/src`)               | Our lines | What they do                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/chat/TimelineUserMessageRow.tsx` | 4 | Offer Share last on the owner’s sent messages, using visible text only. |
 | `components/chat/AssistantSelectionMenu.tsx` | 3 | Accept and render the optional Share action. |
 | `components/chat/AssistantSelectionToolbar.tsx` | 4 | Pass the exact selection and the owning viewport. |
 | `appInit.tsx`                                      | 1         | Loads `interfaceUpdate.ts` at startup, which keeps the interface matched to T3.                                                                                                                                                                                                                                                                                                 |
@@ -117,7 +118,8 @@ The composer also carries one replacement at the old clip position. Keep the hid
 The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and eleven
 to `MessagesTimeline.tsx`, both already carried. It never dispatches a message or
 edits a draft. The last reply action opens a searchable chat tree. Preview shows the exact quote on demand.
-Check the recipient path before confirming.
+Check the recipient path before confirming. Sent messages share their displayed text as a quotation.
+Attachments and hidden context stay in the source chat.
 Only eligible local Codex and Claude chats can receive a quotation, including T3-managed
 subagents. Provider-native children and remote threads are excluded.
 

@@ -236,6 +236,20 @@ describe("share references", () => {
     await click("Cancel");
   });
 
+  it("labels a sent message as quoted text using the installed reader format", async () => {
+    const file = await referenceFile(
+      { kind: "message", text: "Leave this as a quote." },
+      codex.id,
+      "Research",
+    );
+    expect(JSON.parse(file!.contents)).toEqual({
+      version: 1,
+      recipient: codex.id,
+      kind: "selection",
+      source: "Sent message · Research",
+      text: "Leave this as a quote.",
+    });
+  });
   it("keeps whole selections in JSON and never uses titles or thread ids as paths", async () => {
     const id = ThreadId.make("t/a:..");
     const file = await referenceFile({ kind: "selection", text: "A\n☀︎" }, id, "Review");

@@ -1,3 +1,4 @@
+import { msg, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -47,7 +48,8 @@ import {
 
 const labels = {
   action: "Share",
-  reply: "Share reply",
+  reply: msg("Share reply"),
+  message: msg("Share message"),
   part: "Share selection",
   search: "Search chats and subagents…",
   to: "Choose a chat",
@@ -89,27 +91,32 @@ export function replyText(
     .join("\n\n");
 }
 
-export function ShareReply({
-  message,
-  lead,
-}: {
-  message: ChatMessage;
-  lead: readonly ChatMessage[] | undefined;
-}) {
-  if (!isElectron || message.streaming || (!message.text.trim() && !lead?.length)) return null;
+export function ShareReply(
+  props: { message: ChatMessage; lead: readonly ChatMessage[] | undefined } | { text: string },
+) {
+  const m = useMessages();
+  const sent = "text" in props;
+  if (
+    !isElectron ||
+    (sent
+      ? !props.text.trim()
+      : props.message.streaming || (!props.message.text.trim() && !props.lead?.length))
+  )
+    return null;
+  const label = m(sent ? labels.message : labels.reply);
   return (
     <SharedTooltipTrigger
-      label={labels.reply}
+      label={label}
       render={
         <Button
           type="button"
           size="xs"
           variant="ghost-muted"
-          aria-label={labels.reply}
+          aria-label={label}
           onClick={(event) => {
             share(event.currentTarget.closest<HTMLElement>("[data-assistant-citation-viewport]"), {
-              kind: "answer",
-              text: replyText(message, lead),
+              kind: sent ? "message" : "answer",
+              text: sent ? props.text : replyText(props.message, props.lead),
             });
           }}
         />
@@ -393,6 +400,7 @@ export function ReferenceDialog({
   deliver: (target: ReferenceTarget, quote: Quotation) => Promise<ShareOutcome>;
   onClose: () => void;
 }) {
+  const m = useMessages();
   const searchInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -544,7 +552,11 @@ export function ReferenceDialog({
       >
         <div className="flex shrink-0 items-center gap-2 px-5 pt-4 pb-3 pe-12">
           <DialogTitle className="min-w-0">
-            {quote.kind === "answer" ? labels.reply : labels.part}
+            {quote.kind === "answer"
+              ? m(labels.reply)
+              : quote.kind === "message"
+                ? m(labels.message)
+                : labels.part}
           </DialogTitle>
           <DialogDescription className="sr-only">{labels.help}</DialogDescription>
           <SharedTooltipTrigger

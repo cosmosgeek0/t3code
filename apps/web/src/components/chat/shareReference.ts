@@ -15,7 +15,7 @@ import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { projectEnvironment } from "~/state/projects";
 import { readEnvironmentScope } from "~/state/session";
 
-export type Quotation = { kind: "answer" | "selection"; text: string };
+export type Quotation = { kind: "answer" | "selection" | "message"; text: string };
 export type ReferenceTarget = { id: ThreadId; name: string; description: string };
 const encoder = new TextEncoder();
 
@@ -53,11 +53,13 @@ export async function referenceFile(quote: Quotation, recipient: ThreadId, sourc
     quotationSize(quote) > SHARE_LIMIT
   )
     return null;
+  const title = Array.from(sourceName.trim()).slice(0, 110).join("") || "T3";
   const contents = JSON.stringify({
     version: 1,
     recipient,
-    kind: quote.kind,
-    source: Array.from(sourceName.trim()).slice(0, 120).join("") || "T3",
+    // Keep the installed reader protocol. A sent message is a quotation too.
+    kind: quote.kind === "message" ? "selection" : quote.kind,
+    source: quote.kind === "message" ? "Sent message · " + title : title,
     text: quote.text,
   });
   if (encoder.encode(contents).length > 160 * 1024) return null;
