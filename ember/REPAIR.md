@@ -65,7 +65,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
-`components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`,
+`components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
@@ -94,6 +94,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
 | `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
 | `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
+| `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
 | `components/chat/ChatComposer.tsx` | 5 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |

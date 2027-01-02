@@ -40,6 +40,7 @@ import { UserExclamationIcon } from "../UserExclamationIcon";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
+import { shortGoalLine } from "./goalLine";
 import type { ThreadNowItem } from "./ThreadNow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -160,6 +161,7 @@ export function goalNowItem(
       </Popover>
     ),
     description: presentation.objective,
+    ...shortGoalLine,
     actions: controls.canClear ? (
       <>
         {controls.canResume ? (
