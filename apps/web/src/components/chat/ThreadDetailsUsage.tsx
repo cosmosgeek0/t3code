@@ -43,6 +43,7 @@ import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
+import { machineBar } from "./machineLoad.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
@@ -396,6 +397,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           label={gt({ context: "context window row label" })`Context`}
           fill={used}
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
+          barColor={machineBar}
           tick={tick}
           muted
           value={

@@ -1,17 +1,17 @@
 import { expect, it } from "vite-plus/test";
 import { gpuReading, machineBar } from "./machineLoad.logic";
 
-it("colours machine bars without hiding T3 warnings", () => {
-  expect(machineBar(10, null)).toBe("bg-success");
-  expect(machineBar(30, null)).toBeUndefined();
-  expect(machineBar(45, null)).toBeUndefined();
-  expect(machineBar(60, null)).toBeUndefined();
-  expect(machineBar(65, null)).toBe("bg-warning");
-  expect(machineBar(75, null)).toBe("bg-warning");
-  expect(machineBar(90, null)).toBe("bg-destructive");
+it("keeps T3's bar colour until half full, then warns, then alarms near full", () => {
+  expect(machineBar(0, null)).toBeUndefined();
+  expect(machineBar(10, null)).toBeUndefined();
+  expect(machineBar(50, null)).toBeUndefined();
+  expect(machineBar(51, null)).toBe("bg-warning");
+  expect(machineBar(89, null)).toBe("bg-warning");
+  expect(machineBar(90, null)).toBe("bg-error");
+  expect(machineBar(100, null)).toBe("bg-error");
   expect(machineBar(10, "warning")).toBe("bg-warning");
-  expect(machineBar(65, "error")).toBe("bg-destructive");
-  expect(machineBar(90, "warning")).toBe("bg-destructive");
+  expect(machineBar(65, "error")).toBe("bg-error");
+  expect(machineBar(95, "warning")).toBe("bg-error");
 });
 
 it("shows only a fresh local GPU reading, including zero", () => {

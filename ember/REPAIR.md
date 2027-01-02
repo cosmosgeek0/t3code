@@ -93,7 +93,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
 | `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
 | `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
-| `components/chat/ThreadDetailsUsage.tsx` | 3 | Accept an optional bar colour function and apply it only to the fill. |
+| `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
 | `components/chat/ChatComposer.tsx` | 5 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |

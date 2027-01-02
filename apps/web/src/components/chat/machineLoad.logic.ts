@@ -1,9 +1,8 @@
-import type { UsageTone } from "./ThreadDetailsUsage";
-
-export function machineBar(fill: number, tone: UsageTone) {
-  if (tone === "error" || fill > 75) return "bg-destructive";
-  if (tone === "warning" || fill > 60) return "bg-warning";
-  return fill < 30 ? "bg-success" : undefined;
+/** T3's own bar colour until half full, its warning colour above half, its error colour near full. */
+export function machineBar(fill: number, tone: "error" | "warning" | null) {
+  if (tone === "error" || fill >= 90) return "bg-error";
+  if (tone === "warning" || fill > 50) return "bg-warning";
+  return undefined;
 }
 
 export interface GpuSample {

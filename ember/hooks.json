@@ -8,8 +8,8 @@
     },
     {
       "file": "apps/web/src/components/chat/ThreadDetailsUsage.tsx",
-      "lines": 3,
-      "feature": "Allow machine bars to choose their fill colour"
+      "lines": 5,
+      "feature": "Let the machine and context bars choose their fill colour"
     },
     {
       "file": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
