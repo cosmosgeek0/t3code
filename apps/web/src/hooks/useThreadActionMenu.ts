@@ -515,7 +515,6 @@ export function useThreadActionMenu(input: {
             if (confirmed._tag === "Failure" || !confirmed.value) return;
           }
           const deleted = await deleteThread(threadRef, { beforeNavigate: onOpenDestination });
-          await files.finish(deleted);
           if (
             deleted._tag === "Failure" &&
             !isAtomCommandInterrupted(deleted) &&
@@ -524,6 +523,7 @@ export function useThreadActionMenu(input: {
           ) {
             failureToast(m(msg("Failed to delete thread")), squashAtomCommandFailure(deleted), m);
           }
+          await files.finish(deleted);
           return;
         }
         default:
