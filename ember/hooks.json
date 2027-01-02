@@ -34,7 +34,7 @@
     {
       "file": "apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx",
       "lines": 6,
-      "feature": "Show local GPU use and colour machine bars"
+      "feature": "Keep local GPU visible when polling pauses and colour machine bars"
     },
     {
       "file": "apps/web/src/components/chat/ThreadDetailsUsage.tsx",
