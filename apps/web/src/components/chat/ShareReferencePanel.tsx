@@ -325,10 +325,10 @@ function ReferenceChooser({
 // Idle agents may be absent from the initial sidebar snapshot. Load each visible
 // root's family once, using the same temporary read as the thread view.
 function useVisibleFamilies(environmentId: ScopedThreadRef["environmentId"] | undefined) {
-  const list = useRef<HTMLDivElement>(null);
+  // The dialog portal can attach after the component effect has run.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Release the visible families when the dialog unmounts.
   useEffect(() => {
-    const root = list.current;
     const win = root?.ownerDocument.defaultView;
     if (!root || !win || !environmentId) return;
     const mounted = new Map<string, () => void>();
@@ -352,8 +352,8 @@ function useVisibleFamilies(environmentId: ScopedThreadRef["environmentId"] | un
       observer.disconnect();
       mounted.forEach((release) => release());
     };
-  }, [environmentId]);
-  return list;
+  }, [environmentId, root]);
+  return [root, setRoot] as const;
 }
 
 function moveInList(event: React.KeyboardEvent<HTMLElement>) {
@@ -415,7 +415,7 @@ export function ReferenceDialog({
   const uncertain = error === labels.failed;
   const lock = useRef(false);
   const size = quotationSize(quote);
-  const list = useVisibleFamilies(environmentId);
+  const [list, setList] = useVisibleFamilies(environmentId);
   const [preview, setPreview] = useState(false);
   const [fold, setFold] = useState<Map<ThreadId, boolean>>(() => new Map());
   const searching = !!query.trim();
@@ -627,7 +627,7 @@ export function ReferenceDialog({
                     setSelection(null);
                     setError("");
                     onSearch(e.currentTarget.value);
-                    list.current?.scrollTo(0, 0);
+                    list?.scrollTo(0, 0);
                   }}
                 />
                 {query && (
@@ -652,7 +652,7 @@ export function ReferenceDialog({
               </InputGroup>
             </div>
             <div
-              ref={list}
+              ref={setList}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2"
               aria-label={labels.to}
             >
