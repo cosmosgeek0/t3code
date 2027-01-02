@@ -36,11 +36,26 @@ function power(frame: Frame) {
   return sum / frame.length;
 }
 
+// With no long pause, use the quietest join in the last four seconds. Inspect
+// 10 ms on either side. Leave at least one second to start the next phrase.
+function quietJoin(frames: Frame[]) {
+  let best = Infinity;
+  let index = frames.length;
+  for (let i = frames.length - 40; i <= frames.length - 10; i++) {
+    const energy = power(frames[i - 1]!.subarray(-160)) + power(frames[i]!.subarray(0, 160));
+    if (energy <= best) {
+      best = energy;
+      index = i;
+    }
+  }
+  return index;
+}
+
 /** One in-flight request, no overlapping audio. The original recording remains available on error. */
 class Phrases {
   private frames: Frame[] = [];
   private quiet = 0;
-  private voiced = false;
+  private peak = 0;
   private tail: Promise<void> = Promise.resolve();
   private error: { cause: unknown } | undefined;
   private checkpoint: Checkpoint;
@@ -66,23 +81,27 @@ class Phrases {
   feed(frame: Frame) {
     if (this.signal.aborted || this.error) return;
     const energy = power(frame);
-    this.voiced ||= energy >= 1 / 32_768 ** 2;
-    this.quiet = energy < 0.000064 ? this.quiet + 1 : 0;
+    this.peak = Math.max(this.peak, energy);
+    this.quiet = energy <= Math.min(0.000064, this.peak / 100) ? this.quiet + 1 : 0;
     const length = this.frames.push(frame);
     // Prefer a natural pause after four seconds. In steady speech, accept a shorter
     // pause after twelve seconds and bound the wait even in a noisy room.
-    if (length >= 200 || (length >= 40 && this.quiet >= (length >= 120 ? 2 : 4))) {
+    if (length >= 40 && this.quiet >= (length >= 120 ? 2 : 4)) {
       this.seal();
+    } else if (length >= 200) {
+      const rest = this.frames.splice(quietJoin(this.frames));
+      this.seal();
+      for (const tail of rest) this.feed(tail);
     }
   }
 
   private seal() {
     if (!this.frames.length || this.error) return;
     const frames = this.frames;
-    const voiced = this.voiced;
+    const voiced = this.peak >= 1 / 32_768 ** 2;
     this.frames = [];
     this.quiet = 0;
-    this.voiced = false;
+    this.peak = 0;
     this.tail = this.tail
       .then(async () => {
         if (this.error || this.signal.aborted) return;

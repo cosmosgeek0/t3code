@@ -13,7 +13,7 @@ import { dictationControls } from "./emberDictation";
 import { readTake, savedTakes } from "./emberDictationStore";
 import { VoiceInputSession, type VoiceInputTarget } from "./voiceInputSession";
 
-function editor(owner: string) {
+function editor(owner: string, streaming = true) {
   let text = "";
   const commits: string[] = [];
   const target: VoiceInputTarget = {
@@ -31,7 +31,7 @@ function editor(owner: string) {
       environmentId: EnvironmentId.make("local-test"),
       projectName: null,
       projectWords: [],
-      clientSettings: DEFAULT_CLIENT_SETTINGS,
+      clientSettings: { ...DEFAULT_CLIENT_SETTINGS, speechStreaming: streaming },
       cleanup: false,
       cleanupPrepared: null,
       partialText: true,
@@ -96,6 +96,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
   );
   resources.use(
     stubGlobal("desktopBridge", {
+      getClientPlatform: () => "darwin",
       getLocalEnvironmentBootstraps: () => [],
       appleSpeech: {
         prepare: async () => ({ ok: true, value: "en" }),
@@ -485,4 +486,43 @@ it("won’t replay a recording for a different draft or a revoked voice destinat
   expect(audio.microphone).toHaveBeenCalledOnce();
   await fresh.dictation.discard(take!);
   expect(await savedTakes(draft.target.ownerKey)).toEqual([]);
+});
+
+it("splits uninterrupted speech at a quiet join, sending every sample once", async () => {
+  const parts: Float32Array[] = [];
+  using audio = audioSource(async (pcm) => {
+    parts.push(pcm);
+    return "section" + parts.length;
+  });
+  const session = audio.open();
+  const draft = editor(randomUUID());
+  await session.start(draft.target);
+  // Neither of the two quietest frames is silent enough to count as a pause.
+  const samples = Array.from({ length: 240 }, (_, i) => (i === 175 || i === 176 ? 0.04 : 0.2));
+  for (const amplitude of samples) audio.feed(amplitude);
+  await session.stop();
+  expect(parts.map((part) => part.length)).toEqual([176 * 1_600, 64 * 1_600]);
+  const joined = new Float32Array(240 * 1_600);
+  joined.set(parts[0]!);
+  joined.set(parts[1]!, parts[0]!.length);
+  expect(samples.every((amplitude, i) => joined[i * 1_600] === Math.fround(amplitude))).toBe(true);
+  expect(draft.commits).toEqual(["section1 section2"]);
+});
+
+it("respects disabled streaming without disabling recovery", async () => {
+  const sizes: number[] = [];
+  using audio = audioSource(async (pcm) => {
+    sizes.push(pcm.length);
+    return "whole take";
+  });
+  const session = audio.open();
+  const draft = editor(randomUUID(), false);
+  await session.start(draft.target);
+  phrase(audio, 1);
+  phrase(audio, 2);
+  expect(await savedTakes(draft.target.ownerKey)).toHaveLength(1);
+  expect(sizes).toEqual([]);
+  await session.stop();
+  expect(sizes).toEqual([192_000]);
+  expect(draft.commits).toEqual(["whole take"]);
 });
