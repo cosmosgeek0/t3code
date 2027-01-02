@@ -55,7 +55,7 @@ function footer(path: string, available = true) {
   );
 }
 
-it.each(["local", "remote"])("opens the dialog then one kept rules tab in a %s chat", async (host) => {
+it.each(["local", "remote"])("opens a dialog then one kept tab in a %s chat", async (host) => {
   const ref = { environmentId: EnvironmentId.make(host), threadId: ThreadId.make("chat") };
   const state = () => selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
   const path = (host === "local" ? "" : "local:") + "/Users/test/.agents/AGENTS.md";
