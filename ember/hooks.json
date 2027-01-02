@@ -47,6 +47,16 @@
       "feature": "Choosing the ChatGPT voice in Settings"
     },
     {
+      "file": "apps/web/src/components/files/FilePreviewDialog.tsx",
+      "lines": 4,
+      "feature": "Open shared agent files in the native file dialog"
+    },
+    {
+      "file": "apps/web/src/components/chat/RightPanelSurfaceContent.tsx",
+      "lines": 2,
+      "feature": "Use the local Agents project for the shared rules tab"
+    },
+    {
       "file": "apps/web/src/components/sidebar/SidebarChrome.tsx",
       "lines": 4,
       "feature": "The interface notice and Agent rules in the sidebar"

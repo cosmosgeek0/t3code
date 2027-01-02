@@ -12,6 +12,7 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
+import { useRulesTabProps } from "../sidebar/AgentRulesFile";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -244,6 +245,7 @@ function FilePanel(
       onPendingChange={files.onPendingChange}
       selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
       workspaceMutationId={shown ? props.workspaceMutationId : workspaceMutationId}
+      {...useRulesTabProps(surface, props.environmentId, files.onPendingChange)}
     />
   );
 }

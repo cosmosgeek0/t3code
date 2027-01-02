@@ -27,6 +27,7 @@ import {
   makeThreadOverlayAtom,
   useThreadOverlay,
 } from "../chat/ChatOverlayHosts";
+import { agentFileOpener, useAgentDialog } from "../sidebar/AgentRulesFile";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { isCodeSearchEscape } from "./fileEditorDismissal";
@@ -44,6 +45,7 @@ const filePreviewDialogAtom = makeThreadOverlayAtom<{
   readonly line: number | undefined;
   readonly revealRequestId: number;
 }>("file-preview-dialog");
+export const openAgentFile = agentFileOpener(filePreviewDialogAtom);
 
 interface Opener {
   readonly element: Element | null;
@@ -171,6 +173,7 @@ export function FilePreviewDialogHost(props: {
   const { threadRef, workspaceRoot, projectName } = props;
   const threadKey = scopedThreadKey(threadRef);
   const file = useThreadOverlay(filePreviewDialogAtom, threadKey);
+  const agentFile = useAgentDialog(file, threadRef.environmentId, props.onPendingChange);
   const open = file !== null && workspaceRoot !== undefined && projectName !== null;
   const doc = useOwnerWindow().document;
   const [opener, setOpener] = useState(() => readOpener(doc));
@@ -256,6 +259,7 @@ export function FilePreviewDialogHost(props: {
                   onPendingChange={props.onPendingChange}
                   selectedFilePending={props.pendingSurfaceIds.has(`file:${file.relativePath}`)}
                   workspaceMutationId={props.workspaceMutationId}
+                  {...agentFile}
                 />
               </Suspense>
             </FileLinkOpenerContext>
