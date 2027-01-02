@@ -8,10 +8,10 @@ it("colours machine bars without hiding T3 warnings", () => {
   expect(machineBar(60, null)).toBeUndefined();
   expect(machineBar(65, null)).toBe("bg-warning");
   expect(machineBar(75, null)).toBe("bg-warning");
-  expect(machineBar(90, null)).toBe("bg-error");
+  expect(machineBar(90, null)).toBe("bg-destructive");
   expect(machineBar(10, "warning")).toBe("bg-warning");
-  expect(machineBar(65, "error")).toBe("bg-error");
-  expect(machineBar(90, "warning")).toBe("bg-error");
+  expect(machineBar(65, "error")).toBe("bg-destructive");
+  expect(machineBar(90, "warning")).toBe("bg-destructive");
 });
 
 it("shows only a fresh local GPU reading, including zero", () => {

@@ -65,7 +65,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
 `speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
 `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
-`components/chat/MachineGpu.tsx`, `components/chat/machineLoad.logic*.ts`,
+`components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,

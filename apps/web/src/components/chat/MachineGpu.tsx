@@ -1,4 +1,5 @@
 import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 import { isElectron } from "../../env";
 import { type LocalHost, localHost, programExists, startProgram } from "../../hiddenProgram";
@@ -31,7 +32,7 @@ async function readGpu(): Promise<GpuSample | null> {
 export function MachineGpu({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const host = isElectron && isMacPlatform(navigator.platform) ? localHost() : null;
   const local = host?.environmentId === environmentId;
-  const [sample, setSample] = useState<GpuSample | null>(null);
+  const [reading, setReading] = useState<{ sample: GpuSample; now: number } | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow the Mac sampler while the card is visible.
   useEffect(() => {
@@ -44,10 +45,11 @@ export function MachineGpu({ environmentId }: { readonly environmentId: Environm
       if (disposed) return;
       const current = localHost();
       if (current?.environmentId !== environmentId) return;
-      if (next && gpuReading(true, next, Date.now()) !== null) {
+      const now = Date.now();
+      if (next && gpuReading(true, next, now) !== null) {
         clearTimeout(expiry);
-        setSample(next);
-        expiry = setTimeout(() => setSample(null), next.at + GPU_MAX_AGE - Date.now());
+        setReading({ sample: next, now });
+        expiry = setTimeout(() => setReading(null), next.at + GPU_MAX_AGE - now);
       } else {
         void startSampler(current).catch(() => {});
       }
@@ -61,7 +63,20 @@ export function MachineGpu({ environmentId }: { readonly environmentId: Environm
     };
   }, [environmentId, local]);
 
-  const fill = gpuReading(local, sample, Date.now());
+  return reading ? <GpuRow local={local} {...reading} /> : null;
+}
+
+export function GpuRow({
+  local,
+  sample,
+  now,
+}: {
+  readonly local: boolean;
+  readonly sample: GpuSample | null;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const fill = gpuReading(local, sample, now);
   if (fill === null) return null;
   return (
     <UsageRow
@@ -71,7 +86,7 @@ export function MachineGpu({ environmentId }: { readonly environmentId: Environm
       barColor={machineBar}
       muted
       value={`${fill}%`}
-      tooltip="GPU use on this Mac"
+      tooltip={gt`GPU use on this Mac`}
     />
   );
 }
