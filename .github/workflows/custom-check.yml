@@ -104,6 +104,7 @@ jobs:
           src/components/sidebar/InterfaceUpdateNoticeRefresh.browser.test.tsx
           src/components/preview/ChromeLoginImport.browser.test.tsx
           src/components/preview/plainHttpNames.test.ts
+          src/components/preview/startPage.test.ts
 
       - name: Test sidebar Home and the destination picker
         working-directory: apps/web
