@@ -68,7 +68,6 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/ThreadNotes*.tsx`, `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
 `components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`,
-`components/chat/ThreadFileDialog*.tsx`, `components/chat/chatTrash.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
@@ -116,6 +115,16 @@ it inside the picker's closed face, and `{chatGpt.row}` hides the one element af
 must be the Voice row. If official T3 moves things, move the hook so that this still holds;
 `ChatGptVoiceSetting.browser.test.tsx` checks it.
 
+**Trash choices** live in `components/chat/ThreadFileDialog*.tsx` and `components/chat/chatTrash.ts`.
+`chat_trash.py` ships in the interface. The Mac uses it only for a single local chat
+with confirmation enabled. It opens no network port. The helper reads the live database
+in read-only mode, identifies the folder and message uploads by thread, and checks the
+deleted row and ownership again before moving anything. Keep the checkbox defaults off.
+T3 itself removes unshared uploads. Read handles let the helper put selected originals
+in a new folder in Trash even when the server unlinks them before replying. Leave the
+original T3 attachment cleanup and agent memory alone. If the projection schema changes,
+revisit the helper queries and test with temporary data before enabling them again.
+
 The composer also carries one replacement at the old clip position. Keep the hidden file input and attachment handlers when updating this line.
 
 The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and eleven
@@ -139,17 +148,6 @@ until official T3 has them. They change official lines in place and are listed b
 the same lines: if official now fixes the same problem, take official's lines and remove the
 file from the list; if not, put our fix back on top of the new official lines and keep its test
 passing. Read the fix's commit message on `BRANCH` to know what it is for.
-
-## Trash choices
-
-`chat_trash.py` ships in the interface. The Mac uses it only for a single local chat
-with confirmation enabled. It opens no network port. The helper reads the live database
-in read-only mode, identifies the folder and message uploads by thread, and checks the
-deleted row and ownership again before moving anything. Keep the checkbox defaults off.
-T3 itself removes unshared uploads. Read handles let the helper put selected originals
-in a new folder in Trash even when the server unlinks them before replying. Leave the
-original T3 attachment cleanup and agent memory alone. If the projection schema changes,
-revisit the helper queries and test with temporary data before enabling them again.
 
 ## 1. Set up
 
