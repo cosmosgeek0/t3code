@@ -1,3 +1,4 @@
+import type { EmberDictation } from "./emberDictation";
 import {
   cloudSpeechLanguages,
   effectiveSpeechLanguage,
@@ -37,6 +38,7 @@ import { translatableMessage } from "@t3tools/client-runtime/errors";
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
 
 export function createBrowserVoiceInputPlatform(input: {
+  readonly dictation?: EmberDictation;
   /** Read per request: a reconnect replaces it. Throws while there is none. */
   readonly getPrepared: () => PreparedConnection;
   readonly cloudProvider?: CloudSpeechProvider | undefined;
@@ -144,6 +146,7 @@ export function createBrowserVoiceInputPlatform(input: {
     const batchLocale =
       status.supportsTranslation && recordingOptions.speechTranslateToEnglish ? "en" : language;
     const batch = { locale: batchLocale, transcribe: transcribeRecording };
+    if (!nativeStreaming && input.dictation?.usesPhrases) return batch;
     if (
       !canStream() ||
       (status.supportsStreaming ? !nativeStreaming : !status.supportsBufferedStreaming)

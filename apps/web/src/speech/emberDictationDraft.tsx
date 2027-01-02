@@ -1,8 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { SpeechStreamText } from "@t3tools/contracts/speech";
 import { Button } from "../components/ui/button";
 import type { dictationControls } from "./emberDictation";
 import { savedTakes, type SavedTake } from "./emberDictationStore";
 
+const LIVE = "Dictation preview";
 const RECORDED = "Unfinished dictation";
 const RESTORE = "Recover";
 const REMOVE = "Discard";
@@ -16,10 +18,37 @@ export function DictationDraft({ controls }: { controls: Controls }) {
   return <Draft key={controls.owner} {...controls} />;
 }
 
+// This surface never owns the editor's selection. Only T3's final commit inserts words.
+function Transcript({ committed, tentative }: SpeechStreamText) {
+  const box = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow new words unless the user scrolled back to read
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (node && follow.current) node.scrollTop = node.scrollHeight;
+  });
+  return (
+    <div
+      ref={box}
+      role="region"
+      aria-label={LIVE}
+      dir="auto"
+      className="mb-2 max-h-24 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-sm text-foreground"
+      onScroll={(event) => {
+        const node = event.currentTarget;
+        follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 12;
+      }}
+    >
+      {committed}
+      <span className="text-muted-foreground">{tentative}</span>
+    </div>
+  );
+}
+
 function Draft({ session, target, owner, disabled }: NonNullable<Controls>) {
   const { dictation } = session;
   const { state } = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const { revision, warning } = useSyncExternalStore(dictation.subscribe, dictation.read);
+  const { revision, warning, preview } = useSyncExternalStore(dictation.subscribe, dictation.read);
   const [take, setTake] = useState<SavedTake>();
   const [confirm, setConfirm] = useState<string>();
   const ready = state.phase === "idle" || (state.phase === "error" && !state.hasRetainedRetry);
@@ -40,10 +69,24 @@ function Draft({ session, target, owner, disabled }: NonNullable<Controls>) {
     };
   }, [dictation, owner, ready, revision, session]);
 
-  if (warning && !take) return <div className="text-sm text-muted-foreground">{warning}</div>;
-  if (!ready || !take || take.grant !== session.key.grantId) return null;
+  if (!ready) {
+    if (session.ownerKey !== owner) return null;
+    return (
+      <>
+        {warning && <div className="text-sm text-muted-foreground">{warning}</div>}
+        {preview.committed || preview.tentative ? <Transcript {...preview} /> : null}
+      </>
+    );
+  }
+  if (!take || take.grant !== session.key.grantId) return null;
+  const recovered = take.checkpoint?.text || take.nativeText;
   return (
-    <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      {recovered && (
+        <div className="w-full">
+          <Transcript committed={recovered} tentative="" />
+        </div>
+      )}
       {warning}
       {confirm === take.id ? (
         <>

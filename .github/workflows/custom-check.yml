@@ -57,7 +57,7 @@ jobs:
       - name: Show the required dictation formatting on failure
         if: failure() && github.ref == 'refs/heads/wip/live-dictation'
         run: |
-          vp fmt apps/web/src/speech/emberDictation* apps/web/src/speech/{browserPcmCapture,browserVoiceInput,voiceInputSession,useEnvironmentSpeechInput}.ts apps/web/src/composerDraftStore.ts apps/web/src/components/chat/ChatComposer.tsx
+          vp fmt apps/web/src/speech/ember*.ts* apps/web/src/speech/{browserPcmCapture,browserVoiceInput,voiceInputSession,useEnvironmentSpeechInput}.ts apps/web/src/composerDraftStore.ts apps/web/src/components/chat/ChatComposer.tsx
           git diff -- apps/web/src
           if ! git diff --quiet -- apps/web/src; then vp exec effect-tsgo vp check --no-error-on-unmatched-pattern apps/web; fi
 
@@ -107,6 +107,9 @@ jobs:
           src/speech/chatGptPlayback.browser.test.ts
           src/speech/emberWire.browser.test.ts
           src/speech/emberDictation.browser.test.tsx
+          src/speech/browserPcmCapture.browser.test.ts
+          src/speech/browserVoiceInput.browser.test.ts
+          src/speech/useEnvironmentSpeechInput.browser.test.tsx
           src/components/settings/ChatGptAccountRow.browser.test.tsx
           src/components/settings/ChatGptVoiceSetting.browser.test.tsx
           src/components/sidebar/AgentRules.browser.test.tsx

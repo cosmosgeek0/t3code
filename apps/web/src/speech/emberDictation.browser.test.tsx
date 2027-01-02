@@ -1,9 +1,13 @@
 import { expect, it, vi } from "vite-plus/test";
+import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import { decodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { VOICE_AUDIO_GRANT_STORAGE_KEY } from "@t3tools/client-runtime/voice-input";
 import { render, stubGlobal } from "../../test/render";
 import { randomUUID } from "../lib/utils";
+import { readAloudController } from "./readAloud";
 import { DictationDraft } from "./emberDictationDraft";
 import { dictationControls } from "./emberDictation";
 import { readTake, savedTakes } from "./emberDictationStore";
@@ -107,6 +111,7 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
   });
   return {
     microphone,
+    grantId,
     open() {
       const session = new VoiceInputSession({
         environmentId: null,
@@ -179,4 +184,189 @@ it("saves the last short piece on microphone interruption but forgets an explici
   audio.feed(0.5);
   session.cancel();
   await vi.waitFor(async () => expect(await savedTakes(target.ownerKey)).toEqual([]));
+});
+
+// Each of 120 six-second phrases carries its sequence number, followed by a 400 ms pause.
+function phrase(audio: ReturnType<typeof audioSource>, n: number) {
+  for (let i = 0; i < 56; i++) audio.feed((100 + n) / 256);
+  for (let i = 0; i < 4; i++) audio.feed(0);
+}
+
+it("dictates twelve minutes and retries from the first failed phrase without losing or repeating one", async () => {
+  const asked: number[] = [];
+  const lengths: number[] = [];
+  const first = Promise.withResolvers<void>();
+  let interrupted = false;
+  using audio = audioSource(async (pcm) => {
+    const n = pcm[0]! * 256 - 100;
+    asked.push(n);
+    lengths.push(pcm.length);
+    if (n === 1) first.resolve();
+    if (n === 61 && !interrupted) {
+      interrupted = true;
+      throw new Error("offline");
+    }
+    return "word" + n;
+  });
+  const session = audio.open();
+  const draft = editor(randomUUID());
+  const { ownerKey } = draft.target;
+  const { dictation } = dictationControls(session, () => draft.target, { ownerKey }, false);
+  await using screen = await render(
+    <>
+      <DictationDraft controls={dictation} />
+      <textarea onInput={(event) => draft.type(event.currentTarget.value)} />
+    </>,
+  );
+  const speak = vi.fn();
+  using _speaker = stubGlobal("speechSynthesis", {
+    getVoices: () => [],
+    resume() {},
+    cancel() {},
+    speak,
+  });
+  const reading = readAloudController.start("reading", "Previous answer.", {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "system",
+    voice: "",
+  });
+  try {
+    await vi.waitFor(() => expect(speak).toHaveBeenCalledOnce());
+    await session.start(draft.target);
+    phrase(audio, 1);
+    await first.promise;
+    const preview = screen.getByRole("region", { name: "Dictation preview" });
+    await expect.element(preview).toHaveTextContent("word1");
+    await screen.getByRole("textbox").fill("typed");
+    expect(draft.commits).toEqual([]);
+    for (let n = 2; n <= 120; n++) phrase(audio, n);
+    await session.stop();
+    expect(session.state.hasRetainedRetry).toBe(true);
+    expect(draft.commits).toEqual([]);
+    const [take] = await savedTakes(ownerKey);
+    expect(take!.samples).toBe(12 * 60 * 16_000);
+    expect(take!.checkpoint?.through).toBe(6 * 60 * 16_000);
+    expect(asked).toHaveLength(61);
+    draft.type(" more");
+    await session.start(draft.target);
+    const ids = Array.from({ length: 120 }, (_, i) => i + 1);
+    expect(asked).toEqual([...ids.slice(0, 61), ...ids.slice(60)]);
+    expect(lengths.every((length) => length === 6 * 16_000)).toBe(true);
+    expect(draft.commits).toEqual(["typed more " + ids.map((id) => "word" + id).join(" ")]);
+    expect(readAloudController.getSnapshot().status).toBe("playing");
+    expect(audio.microphone).toHaveBeenCalledTimes(1);
+    await vi.waitFor(async () => expect(await savedTakes(ownerKey)).toEqual([]));
+  } finally {
+    readAloudController.stop();
+    await reading;
+  }
+});
+
+it("keeps committed words when native hypotheses change and hides them on another draft", async () => {
+  using audio = audioSource(async () => "kept last");
+  const session = audio.open();
+  const { target } = editor(randomUUID());
+  const controls = (ownerKey: string) =>
+    dictationControls(session, () => target, { ownerKey }, false).dictation;
+  await using screen = await render(<DictationDraft controls={controls(target.ownerKey)} />);
+  await session.start(target);
+  audio.feed(0.2);
+  session.dictation.partial({ committed: "kept ", tentative: "late" });
+  const preview = screen.getByRole("region", { name: "Dictation preview" });
+  await expect.element(preview).toHaveTextContent("kept late");
+  session.dictation.partial({ committed: "kept ", tentative: "last" });
+  session.dictation.partial({ committed: "stale", tentative: "result" });
+  await expect.element(preview).toHaveTextContent("kept last");
+  await screen.rerender(<DictationDraft controls={controls("other")} />);
+  await expect.element(preview).not.toBeInTheDocument();
+  expect((await savedTakes(target.ownerKey))[0]?.nativeText).toBe("kept ");
+  session.cancel();
+});
+
+it("routes pauses to the configured OpenAI host and never sends the whole recording again", async () => {
+  const environmentId = EnvironmentId.make("dictation-cloud");
+  const target = new BearerConnectionTarget({
+    environmentId,
+    connectionId: "test-cloud",
+    label: "Test",
+  });
+  const base = "https://speech.example.test";
+  const original = globalThis.fetch;
+  const samples: number[] = [];
+  using _http = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    if (!request.url.startsWith(base)) return original(input, init);
+    if (request.url.endsWith("/api/voice/cloud/keys")) {
+      return Response.json({ openai: true, xai: false });
+    }
+    if (!request.url.endsWith("/api/voice/cloud/openai/transcribe")) {
+      return new Response(null, { status: 400 });
+    }
+    const { pcm } = decodeSpeechPcmRequest(new Uint8Array(await request.arrayBuffer()));
+    samples.push(pcm.byteLength / 4);
+    return Response.json({ text: "echo" });
+  });
+  using audio = audioSource(async () => "wrong destination");
+  localStorage.setItem(
+    VOICE_AUDIO_GRANT_STORAGE_KEY,
+    JSON.stringify({
+      id: audio.grantId,
+      destination: { kind: "cloud", environmentId, provider: "openai" },
+    }),
+  );
+  const session = new VoiceInputSession({
+    grantId: audio.grantId,
+    environmentId,
+    cloudProvider: "openai",
+    cloudModel: undefined,
+  });
+  session.setConnection({
+    environmentId,
+    target,
+    label: "Test",
+    httpBaseUrl: base,
+    socketUrl: "wss://speech.example.test/ws",
+    httpAuthorization: { _tag: "Bearer", token: "test-connection" },
+  });
+  try {
+    const draft = editor(randomUUID());
+    await session.start(draft.target);
+    phrase(audio, 1);
+    await vi.waitFor(() => expect(session.dictation.read().preview.committed).toBe("echo"));
+    phrase(audio, 2);
+    await session.stop();
+    expect(samples).toEqual([96_000, 96_000]);
+    expect(draft.commits).toEqual(["echo echo"]);
+  } finally {
+    session.dispose();
+  }
+});
+
+it("resumes from the saved audio offset after closing mid-phrase, with no re-upload of accepted words", async () => {
+  const calls: number[] = [];
+  using audio = audioSource(async (pcm) => {
+    const n = pcm[0]! * 256 - 100;
+    calls.push(n);
+    return "part" + n;
+  });
+  const owner = randomUUID();
+  const session = audio.open();
+  await session.start(editor(owner).target);
+  phrase(audio, 1);
+  phrase(audio, 2);
+  await vi.waitFor(() =>
+    expect(session.dictation.read().preview.committed).toBe("part1 part2"),
+  );
+  for (let i = 0; i < 18; ++i) audio.feed(103 / 256);
+  session.dispose();
+  const [take] = await savedTakes(owner);
+  expect(take!.checkpoint).toEqual({ text: "part1 part2", through: 192_000 });
+  const fresh = audio.open();
+  const draft = editor(owner);
+  const recover = () => fresh.dictation.recover(take!, fresh, draft.target);
+  await Promise.all([recover(), recover()]);
+  expect(calls).toEqual([1, 2, 3]);
+  expect(draft.commits).toEqual(["part1 part2 part3"]);
+  expect(audio.microphone).toHaveBeenCalledOnce();
+  await vi.waitFor(async () => expect(await savedTakes(owner)).toEqual([]));
 });

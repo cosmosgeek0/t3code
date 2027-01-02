@@ -1,3 +1,5 @@
+import type { Checkpoint } from "./emberLiveTranscript";
+
 /**
  * The in-flight take lives on this device. Only its header is read on opening a draft.
  * PCM pages use the worklet's 16 kHz mono format and are never rewritten on each append.
@@ -8,6 +10,8 @@ export type SavedTake = {
   readonly grant: string;
   readonly updated: number;
   readonly samples: number;
+  readonly checkpoint?: Checkpoint;
+  readonly nativeText?: string;
 };
 
 type Page = Float32Array<ArrayBuffer>;

@@ -235,6 +235,7 @@ export class VoiceInputSession {
           cloudProvider: key.cloudProvider,
           cloudModel: key.cloudModel,
           onText: (preview) => {
+            this.dictation.partial(preview);
             if (!this.disposed) this.publishActivity({ ...this.activity, preview });
           },
         })

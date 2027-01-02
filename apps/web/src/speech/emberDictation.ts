@@ -1,4 +1,9 @@
-import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
+import type {
+  PreparedVoiceTranscription,
+  VoiceInputState,
+} from "@t3tools/client-runtime/voice-input";
+import type { SpeechStreamText } from "@t3tools/contracts/speech";
+import { advancePreview, LiveTranscript, type Checkpoint } from "./emberLiveTranscript";
 import { randomUUID } from "../lib/utils";
 import {
   flushDictationDraft,
@@ -31,6 +36,8 @@ function hold(id: string) {
   return { ready: claimed.promise, release: released.resolve };
 }
 
+const EMPTY: SpeechStreamText = { committed: "", tentative: "" };
+
 class Recording {
   info: SavedTake;
   readonly lease: ReturnType<typeof hold>;
@@ -40,6 +47,7 @@ class Recording {
   private writes: Promise<void> = Promise.resolve();
   private readonly warn: () => void;
   retained = false;
+  phrases: LiveTranscript | undefined;
   committed = false;
 
   constructor(info: SavedTake, replay: boolean, warn: () => void) {
@@ -52,6 +60,7 @@ class Recording {
 
   capture(samples: Float32Array<ArrayBuffer>) {
     if (this.replay) return;
+    this.phrases?.feed(samples);
     this.pieces.push(samples);
     this.count += samples.length;
     if (this.count >= PAGE_SAMPLES || !this.info.samples) this.flush();
@@ -70,6 +79,16 @@ class Recording {
     this.info = { ...this.info, updated: Date.now(), samples: this.info.samples + page.length };
     this.writes = saveTake(this.info, page).catch(this.warn);
   };
+
+  saveText(text: string, checkpoint?: Checkpoint) {
+    this.flush();
+    this.info = {
+      ...this.info,
+      updated: Date.now(),
+      ...(checkpoint ? { checkpoint } : { nativeText: text }),
+    };
+    this.writes = saveTake(this.info).catch(this.warn);
+  }
 
   async restore(signal: AbortSignal) {
     if (!(await this.lease.ready)) throw new Error(BUSY);
@@ -97,7 +116,8 @@ export class EmberDictation {
   private readonly grant: string | null;
   private readonly hasConsent: () => boolean;
   private readonly listeners = new Set<() => void>();
-  private snapshot = { revision: 0, warning: "" };
+  private snapshot = { revision: 0, warning: "", preview: EMPTY };
+  private enabled = false;
 
   constructor(grant: string | null, hasConsent: () => boolean) {
     this.grant = grant;
@@ -111,8 +131,8 @@ export class EmberDictation {
 
   readonly read = () => this.snapshot;
 
-  private changed(warning = this.snapshot.warning) {
-    this.snapshot = { revision: this.snapshot.revision + 1, warning };
+  private changed(warning = this.snapshot.warning, preview = this.snapshot.preview) {
+    this.snapshot = { revision: this.snapshot.revision + 1, warning, preview };
     for (const notify of this.listeners) notify();
   }
 
@@ -140,7 +160,8 @@ export class EmberDictation {
         Boolean(take),
         this.failed,
       );
-      this.changed("");
+      this.enabled = target.readContext().clientSettings.speechStreaming;
+      this.changed("", { committed: take?.checkpoint?.text ?? take?.nativeText ?? "", tentative: "" });
       return;
     }
     const current = this.current;
@@ -156,6 +177,43 @@ export class EmberDictation {
       const remove = current.committed ? flushDictationDraft() : !current.retained;
       this.detach(remove);
     }
+  }
+
+  get usesPhrases() {
+    return Boolean(this.current && (this.enabled || this.current.info.checkpoint));
+  }
+
+  partial(update: SpeechStreamText) {
+    const current = this.current;
+    if (!current || current.retained || current.replay) return;
+    const previous = this.snapshot.preview;
+    const preview = advancePreview(previous, update);
+    if (previous.committed !== preview.committed) current.saveText(preview.committed);
+    if (previous !== preview) this.changed(undefined, preview);
+  }
+
+  prepare<T extends PreparedVoiceTranscription>(
+    prepared: T,
+    frames: Float32Array<ArrayBuffer>[],
+    signal: AbortSignal,
+    live: boolean,
+  ) {
+    const current = this.current;
+    if (!current || !this.usesPhrases || prepared.streaming || signal.aborted) return prepared;
+    const phrases = new LiveTranscript(
+      prepared.transcribe,
+      () => current.info.checkpoint ?? { text: "", through: 0 },
+      (checkpoint) => {
+        if (this.current !== current) return;
+        current.saveText(checkpoint.text, checkpoint);
+        this.changed(undefined, { committed: checkpoint.text, tentative: "" });
+      },
+      signal,
+      !live,
+    );
+    current.phrases = phrases;
+    if (live) for (const frame of frames) phrases.feed(frame);
+    return { ...prepared, transcribe: phrases.finish };
   }
 
   capture(samples: Float32Array<ArrayBuffer>) {
@@ -181,6 +239,7 @@ export class EmberDictation {
   detach(remove = false) {
     const current = this.current;
     this.current = undefined;
+    if (current) this.changed("", EMPTY);
     if (current) void current.end(remove).then(() => this.changed(), this.failed);
   }
 
@@ -221,6 +280,10 @@ export class EmberDictation {
       lease.release();
     }
   }
+}
+
+export function dictationPreview(draft?: { readonly attachStoredAudio?: unknown }) {
+  return draft?.attachStoredAudio ? { partialText: true } : {};
 }
 
 export function dictationControls(

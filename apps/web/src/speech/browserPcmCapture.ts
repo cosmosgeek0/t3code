@@ -264,6 +264,7 @@ export function createBrowserPcmCapture(
         let streaming: VoiceStreamingSession | undefined;
         let destination: PreparedBrowserTranscription | undefined;
         const pending = prepare(options, canStream, recording.promise)
+          .then((p) => input.dictation?.prepare(p, chunks, options.signal, canStream()) ?? p)
           .then((prepared) => {
             destination = prepared;
             if (canStream() && prepared.streaming) {

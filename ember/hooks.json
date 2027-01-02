@@ -2,18 +2,23 @@
   "about": "Every place where this repository changes a file of official T3 Code. \"hooks\" are our own features: only added lines, each one calling into a file of our own. \"carried\" are fixes to official code itself, kept here until official T3 has them; they change official lines in place. ember/hooks.py check holds the repository to this list. See ember/REPAIR.md.",
   "hooks": [
     {
+      "file": "apps/web/src/speech/browserVoiceInput.ts",
+      "lines": 3,
+      "feature": "Transcribe at pauses for destinations without native streaming"
+    },
+    {
       "file": "apps/web/src/speech/browserPcmCapture.ts",
-      "lines": 5,
+      "lines": 6,
       "feature": "Save incoming dictation audio and recover without opening the microphone"
     },
     {
       "file": "apps/web/src/speech/voiceInputSession.ts",
-      "lines": 8,
+      "lines": 9,
       "feature": "Tie dictation recovery to its recording and the original audio permission"
     },
     {
       "file": "apps/web/src/speech/useEnvironmentSpeechInput.ts",
-      "lines": 3,
+      "lines": 4,
       "feature": "Connect recovery only to the original composer draft"
     },
     {

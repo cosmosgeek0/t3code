@@ -1,4 +1,4 @@
-import { dictationControls } from "./emberDictation";
+import { dictationControls, dictationPreview } from "./emberDictation";
 import { useAtomValue } from "@effect/atom-react";
 import {
   cancelEnvironmentSpeechModelDownload,
@@ -435,6 +435,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         cleanup: current.input.cleanup !== false,
         cleanupPrepared: current.cleanupPrepared,
         partialText: current.input.readsActivity !== false,
+        ...dictationPreview(current.input.persistentDraft),
       };
     };
     // Once this editor shows another draft, its environment and cleanup must not see this one.

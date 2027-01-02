@@ -95,9 +95,10 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
 | `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
 | `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
-| `speech/browserPcmCapture.ts` | 5 | Save incoming dictation audio and recover without opening the microphone. |
-| `speech/voiceInputSession.ts` | 8 | Tie dictation recovery to its recording and the original audio permission. |
-| `speech/useEnvironmentSpeechInput.ts` | 3 | Connect recovery only to the original composer draft. |
+| `speech/browserVoiceInput.ts` | 3 | Transcribe at pauses for destinations without native streaming. |
+| `speech/browserPcmCapture.ts` | 6 | Save incoming dictation audio and recover without opening the microphone. |
+| `speech/voiceInputSession.ts` | 9 | Tie dictation recovery to its recording and the original audio permission. |
+| `speech/useEnvironmentSpeechInput.ts` | 4 | Connect recovery and streaming previews only to the original composer draft. |
 | `composerDraftStore.ts` | 2 | Flush a dictated draft before deleting its recovery audio. |
 | `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. Offer recovery inside the composer. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
