@@ -20,6 +20,8 @@ import { useOwnerWindow } from "../../lib/ownerWindow";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { HiddenThreadContext } from "./backgroundThread";
+import { MachineGpu } from "./MachineGpu";
+import { machineBar } from "./machineLoad.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
 
@@ -194,6 +196,7 @@ export function ThreadDetailsMachineLoad({
           label={gt({ context: "machine load row label" })`CPU`}
           fill={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}
           tone={cpuTone}
+          barColor={machineBar}
           muted
           value={
             snapshot.cpuUtilization === null
@@ -214,12 +217,14 @@ export function ThreadDetailsMachineLoad({
             </span>
           }
         />
+        {pollingActive ? <MachineGpu environmentId={environmentId} /> : null}
         <UsageRow
           label={gt({ context: "machine load row label" })`Memory`}
           fill={
             snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
           }
           tone={toneOf(pressure?.memory)}
+          barColor={machineBar}
           muted
           value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
@@ -235,6 +240,7 @@ export function ThreadDetailsMachineLoad({
             label={gt({ context: "machine load row label" })`Disk`}
             fill={storage.primary.usedPercent}
             tone={toneOf(pressure?.disk)}
+            barColor={machineBar}
             muted
             value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
             ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}

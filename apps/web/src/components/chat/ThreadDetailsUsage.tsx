@@ -616,6 +616,7 @@ export function UsageRow({
   label,
   fill,
   tone,
+  barColor,
   tick = null,
   value,
   ariaValue = value,
@@ -628,6 +629,7 @@ export function UsageRow({
   /** Bar fill from 0 to 100. Null hides the bar. */
   readonly fill: number | null;
   readonly tone: UsageTone;
+  readonly barColor?: (fill: number, tone: UsageTone) => string | undefined;
   /** A marker on the bar, from 0 to 100. */
   readonly tick?: number | null;
   readonly value: string;
@@ -678,6 +680,7 @@ export function UsageRow({
                       : muted
                         ? "bg-muted-foreground"
                         : "bg-foreground/80",
+                  barColor?.(fill, tone),
                 )}
                 style={{ width: `max(${fill}%, 6px)` }}
               />

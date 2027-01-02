@@ -93,6 +93,7 @@ jobs:
           vp test run
           src/agentPanel.logic.test.ts
           src/components/chat/machineChoice.test.ts
+          src/components/chat/machineLoad.logic.test.ts
           src/components/chat/workFolder.test.ts
           src/components/chat/workFolder.browser.test.tsx
           src/interfaceUpdate.logic.test.ts
