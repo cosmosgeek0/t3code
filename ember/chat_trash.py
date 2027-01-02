@@ -17,6 +17,7 @@ import uuid
 THREADS = "orchestration_v2_projection_threads"
 MESSAGES = "orchestration_v2_projection_messages"
 UUID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+IMAGE_EXTENSIONS = set(".avif .bmp .gif .heic .heif .ico .jpeg .jpg .png .svg .tiff .webp .bin".split())
 DIRECTORY = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 
 
@@ -119,7 +120,9 @@ def occupants(db, thread, folder, preview=False):
     projects = db.execute("SELECT workspace_root,tracked_folders_json FROM projection_projects WHERE deleted_at IS NULL")
     protected = any(inside(root) or any(inside(item["path"]) for item in json.loads(extra or "[]"))
                     for root, extra in projects)
-    return count, protected
+    memory = folder.parents[2] / ".agents/memory"
+    note = memory / (re.sub("[^A-Za-z0-9._-]", "_", thread) + ".md")
+    return count, protected or inside(memory) or inside(note)
 
 
 def has_fork(db, thread):
@@ -142,18 +145,32 @@ def owned_uploads(db, directory, thread):
     if not segment or segment == "pending":
         return []
     ids = db.execute(f"""
-        SELECT DISTINCT json_extract(a.value, '$.id') FROM {MESSAGES} m,
-               json_each(m.payload_json, '$.attachments') a WHERE m.thread_id=?
+        SELECT DISTINCT json_extract(a.value, '$.id'), json_extract(a.value, '$.type'),
+                        json_extract(a.value, '$.sizeBytes')
+        FROM {MESSAGES} m, json_each(m.payload_json, '$.attachments') a
+        WHERE m.thread_id=?
     """, (thread,))
-    own = {key for key, in ids if isinstance(key, str) and
-           re.fullmatch(re.escape(segment) + "-" + UUID + r"(?:-[a-z0-9]{1,10})?", key)}
+    own = {}
+    for key, kind, size in ids:
+        if not isinstance(key, str) or not isinstance(size, int) or size < 0:
+            continue
+        match = re.fullmatch(re.escape(segment) + "-" + UUID + r"(?:-([a-z0-9]{1,10}))?", key)
+        if match and kind in ("image", "file"):
+            require(key not in own)
+            own[key] = (kind, size, match[1])
     if not own or len(own) > 128:
         return []
     require(plain_dir(directory))
     found = {}
     for file in directory.iterdir():
         if file.stem in own and re.fullmatch(r"\.[a-z0-9]{1,10}", file.suffix):
+            kind, size, suffix = own[file.stem]
             require(file.stem not in found and file.suffix != ".part")
+            if kind == "file" and file.suffix != "." + (suffix or "bin"):
+                continue
+            if kind == "image" and file.suffix not in IMAGE_EXTENSIONS:
+                continue
+            require(not file.is_symlink() and file.lstat().st_size == size)
             found[file.stem] = file
     return list(found.values())
 
@@ -221,25 +238,37 @@ class Preview:
                 require(not has_fork(db, self.thread) and not shared_upload(db, self.thread, self.uploads))
                 for path, (stream, stamp) in self.uploads.items():
                     require(plain_dir(path.parent) and identity(os.fstat(stream.fileno())) == stamp)
-                    if os.path.lexists(path):
-                        require(identity(path.lstat()) == stamp and path.lstat().st_nlink == 1)
-                    else:
+                    try:
+                        info = path.lstat()
+                        require(identity(info) == stamp and info.st_nlink == 1)
+                    except FileNotFoundError:
                         require(os.fstat(stream.fileno()).st_nlink == 0)
         require(plain_dir(self.trash))
         destination = self.trash / ("T3-" + uuid.uuid4().hex)
         destination.mkdir(mode=0o700)
+        if folder:
+            move_child(self.folder, destination, self.tree[0])
         if uploads:
             for path, (stream, stamp) in self.uploads.items():
                 try:
-                    require(identity(path.lstat()) == stamp)
-                    os.rename(path, destination / path.name)
+                    move_child(path, destination, stamp)
                 except FileNotFoundError:
-                    require(os.fstat(stream.fileno()).st_nlink == 0)
+                    require(plain_dir(destination) and os.fstat(stream.fileno()).st_nlink == 0)
                     with (destination / path.name).open("xb") as output:
                         shutil.copyfileobj(stream, output)
-        if folder:
-            require(identity(self.folder.lstat()) == self.tree[0])
-            os.rename(self.folder, destination / self.folder.name)
+
+
+def move_child(source, destination, expected):
+    # Recheck the directory entry on the open parent; never follow a replacement link.
+    require(plain_dir(source.parent) and plain_dir(destination))
+    parent = os.open(source.parent, DIRECTORY)
+    try:
+        info = os.stat(source.name, dir_fd=parent, follow_symlinks=False)
+        require(not stat.S_ISLNK(info.st_mode) and identity(info) == expected)
+        require(not os.path.lexists(destination / source.name))
+        os.rename(source.name, destination / source.name, src_dir_fd=parent)
+    finally:
+        os.close(parent)
 
 
 def main():

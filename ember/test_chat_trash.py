@@ -48,7 +48,7 @@ class DeleteChoicesTest(unittest.TestCase):
         return trash.Preview(self.home, THREAD, self.stack)
 
     def attach(self, owner=THREAD, name=UPLOAD):
-        data = json.dumps({"attachments": [{"id": name, "type": "image"}]})
+        data = json.dumps({"attachments": [{"id": name, "type": "image", "sizeBytes": 5}]})
         self.db.execute(f"INSERT INTO {trash.MESSAGES} VALUES(?,?)", (owner, data))
         self.db.commit()
         return self.attachments / (name + ".png")
@@ -150,6 +150,39 @@ class DeleteChoicesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.move(False, True)
         self.assertTrue(path.exists())
+
+    def test_late_fork_and_replaced_file_are_protected(self):
+        target = self.attach()
+        target.write_bytes(b"photo")
+        plan = self.preview()
+        self.chat("fork", self.folder, forkedFrom={"threadId": THREAD})
+        self.delete()
+        with self.assertRaises(ValueError):
+            plan.move(False, True)
+        self.chat("fork", self.folder)
+        target.unlink()
+        target.symlink_to(self.memory)
+        with self.assertRaises(ValueError):
+            plan.move(False, True)
+        self.assertEqual(self.memory.read_text(), "remember")
+        self.assertEqual(list(self.trash.iterdir()), [])
+
+    def test_no_other_files_are_taken_with_an_upload(self):
+        target = self.attach()
+        target.write_bytes(b"photo")
+        unregistered = self.attachments / (THREAD + "-unrelated.bin")
+        unregistered.write_bytes(b"keep")
+        plan = self.preview()
+        self.delete()
+        plan.move(False, True)
+        self.assertFalse(target.exists())
+        self.assertEqual(next(self.trash.glob("*/*.png")).read_bytes(), b"photo")
+        self.assertEqual(unregistered.read_bytes(), b"keep")
+
+    def test_registered_project_and_its_files_are_protected(self):
+        self.db.execute("INSERT INTO projection_projects VALUES('other',?,'[]',NULL)", (str(self.folder),))
+        self.db.commit()
+        self.assertTrue(self.preview().details["folder"]["blocked"])
 
     def test_cancel_does_not_copy_or_move(self):
         self.attach().write_bytes(b"photo")

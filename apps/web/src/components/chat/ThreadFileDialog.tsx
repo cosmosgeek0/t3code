@@ -19,9 +19,10 @@ const UNKNOWN = "Size unavailable";
 const FAILED = "Cleanup could not be verified. The chat was not deleted.";
 const NOT_MOVED = "Chat deleted. Some items could not be moved to Trash.";
 const UNAVAILABLE = "Local files could not be checked. No folder will be moved.";
-const STAYS = "Files inside a selected folder move with it. Other files and provider history stay.";
+const STAYS =
+  "Generated files move with the selected folder. Files elsewhere and provider history stay.";
 const AUTOMATIC = "T3 removes unshared attachments when you delete a chat.";
-const SAFE = "T3 handles attachments automatically. Only verified uploads can be saved here.";
+const SAFE = "T3 clears unshared attachments. No uploads were verified for recovery here.";
 
 function Choices({
   preview,
@@ -129,6 +130,7 @@ export function threadFileDialog(
       ...options,
       details: (
         <Choices
+          key={ref.threadId}
           threadId={ref.threadId}
           preview={preview}
           change={(next) => {

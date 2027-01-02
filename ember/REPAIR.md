@@ -140,6 +140,17 @@ the same lines: if official now fixes the same problem, take official's lines an
 file from the list; if not, put our fix back on top of the new official lines and keep its test
 passing. Read the fix's commit message on `BRANCH` to know what it is for.
 
+## Trash choices
+
+`chat_trash.py` ships in the interface. The Mac uses it only for a single local chat
+with confirmation enabled. It opens no network port. The helper reads the live database
+in read-only mode, identifies the folder and message uploads by thread, and checks the
+deleted row and ownership again before moving anything. Keep the checkbox defaults off.
+T3 itself removes unshared uploads. Read handles let the helper put selected originals
+in a new folder in Trash even when the server unlinks them before replying. Leave the
+original T3 attachment cleanup and agent memory alone. If the projection schema changes,
+revisit the helper queries and test with temporary data before enabling them again.
+
 ## 1. Set up
 
 Your shell is zsh. A variable followed by a colon needs braces there: write `${VERSION}:`, never
