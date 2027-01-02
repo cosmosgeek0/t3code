@@ -100,7 +100,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
 | `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
 | `components/chat/ThreadDetailsPanel.tsx` | 2 | Import and append Notes to the Context item. |
-| `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
+| `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Keep GPU mounted after CPU, pause its polling when the card rests and pass the fill rule to CPU, memory and disk. |
 | `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
 | `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
 | `speech/browserVoiceInput.ts` | 3 | Transcribe at pauses for destinations without native streaming. |

@@ -1,6 +1,6 @@
 import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isElectron } from "../../env";
 import { type LocalHost, localHost, programExists, startProgram } from "../../hiddenProgram";
 import { isMacPlatform } from "../../lib/utils";
@@ -29,29 +29,51 @@ async function readGpu(): Promise<GpuSample | null> {
   }
 }
 
-export function MachineGpu({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const host = isElectron && isMacPlatform(navigator.platform) ? localHost() : null;
-  const local = host?.environmentId === environmentId;
-  const [reading, setReading] = useState<{ sample: GpuSample; now: number } | null>(null);
+interface GpuProps {
+  readonly environmentId: EnvironmentId;
+  readonly pollingActive: boolean;
+}
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow the Mac sampler while the card is visible.
+export function MachineGpu(props: GpuProps) {
+  const host = isElectron && isMacPlatform(navigator.platform) ? localHost() : null;
+  if (host?.environmentId !== props.environmentId) return null;
+  return <LocalGpu key={props.environmentId} {...props} />;
+}
+
+export function LocalGpu({ environmentId, pollingActive }: GpuProps) {
+  const [reading, setReading] = useState<{ sample: GpuSample; now: number } | null>(null);
+  const lifetime = useRef<{ at: number; remaining: number } | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Poll and age the reading only while the other machine rows are refreshing.
   useEffect(() => {
-    if (!local) return;
+    if (!pollingActive) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
+    let deadline = 0;
+    function expireAfter(ms: number) {
+      clearTimeout(expiry);
+      deadline = Date.now() + ms;
+      expiry = setTimeout(() => {
+        lifetime.current = null;
+        setReading(null);
+      }, ms);
+    }
+    if (lifetime.current) expireAfter(lifetime.current.remaining);
     async function poll() {
       const next = await readGpu();
       if (disposed) return;
-      const current = localHost();
-      if (current?.environmentId !== environmentId) return;
       const now = Date.now();
       if (next && gpuReading(true, next, now) !== null) {
-        clearTimeout(expiry);
-        setReading({ sample: next, now });
-        expiry = setTimeout(() => setReading(null), next.at + GPU_MAX_AGE - now);
+        if (next.at !== lifetime.current?.at) {
+          const remaining = next.at + GPU_MAX_AGE - now;
+          lifetime.current = { at: next.at, remaining };
+          setReading({ sample: next, now });
+          expireAfter(remaining);
+        }
       } else {
-        void startSampler(current).catch(() => {});
+        const host = localHost();
+        if (host?.environmentId === environmentId) void startSampler(host).catch(() => {});
       }
       timer = setTimeout(poll, 3_000);
     }
@@ -60,10 +82,11 @@ export function MachineGpu({ environmentId }: { readonly environmentId: Environm
       disposed = true;
       clearTimeout(timer);
       clearTimeout(expiry);
+      if (lifetime.current) lifetime.current.remaining = Math.max(0, deadline - Date.now());
     };
-  }, [environmentId, local]);
+  }, [environmentId, pollingActive]);
 
-  return reading ? <GpuRow local={local} {...reading} /> : null;
+  return reading ? <GpuRow local {...reading} /> : null;
 }
 
 export function GpuRow({

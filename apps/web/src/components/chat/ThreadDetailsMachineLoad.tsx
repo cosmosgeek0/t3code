@@ -217,7 +217,7 @@ export function ThreadDetailsMachineLoad({
             </span>
           }
         />
-        {pollingActive ? <MachineGpu environmentId={environmentId} /> : null}
+        <MachineGpu environmentId={environmentId} pollingActive={pollingActive} />
         <UsageRow
           label={gt({ context: "machine load row label" })`Memory`}
           fill={
