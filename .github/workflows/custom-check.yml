@@ -54,6 +54,11 @@ jobs:
       # Plain `vp check` rejects the Effect rules; this is the build of it that has them.
       - name: Format, lint and type check the interface
         run: vp exec effect-tsgo vp check --no-error-on-unmatched-pattern apps/web
+      - name: Show the required dictation formatting on failure
+        if: failure() && github.ref == 'refs/heads/wip/live-dictation'
+        run: |
+          vp fmt apps/web/src/speech/emberDictation* apps/web/src/speech/{browserPcmCapture,browserVoiceInput,voiceInputSession,useEnvironmentSpeechInput}.ts apps/web/src/composerDraftStore.ts apps/web/src/components/chat/ChatComposer.tsx
+          git diff -- apps/web/src
 
   test:
     name: Tests and touch points
