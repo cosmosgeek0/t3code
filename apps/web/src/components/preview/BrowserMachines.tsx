@@ -128,7 +128,7 @@ export function StartPage({ onOpen, disabled, threadRef, groups }: Props & { gro
           </p>
         )}
         {sections.map((section, index) => (
-          <section key={index} aria-labelledby={heading + index}>
+          <section key={section.name} aria-labelledby={heading + index}>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 id={heading + index} className="truncate text-sm font-semibold">
                 {section.name}
@@ -190,12 +190,7 @@ export function StartPage({ onOpen, disabled, threadRef, groups }: Props & { gro
                     </Button>
                   )}
                   <span className="ms-auto" />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost-muted"
-                    onClick={() => edit(null)}
-                  >
+                  <Button type="button" size="sm" variant="ghost-muted" onClick={() => edit(null)}>
                     {labels.cancel}
                   </Button>
                   <Button type="submit" size="sm">
@@ -205,9 +200,9 @@ export function StartPage({ onOpen, disabled, threadRef, groups }: Props & { gro
               </form>
             ) : (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-2">
-                {section.items.map((item, position) => (
+                {section.items.map((item) => (
                   <li
-                    key={position}
+                    key={item.address}
                     className="flex min-w-0 items-center rounded-lg border border-border bg-card pe-1 hover:bg-accent/40"
                   >
                     <button
