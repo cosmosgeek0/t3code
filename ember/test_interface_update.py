@@ -295,6 +295,49 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual(json.load(handle), fixed)
         self.assertEqual((self.state(), self.version(".previous")), (("current", NEW), NEW))
 
+    def test_check_uses_the_published_head_without_dispatch(self):
+        self.hub.add(OLD)
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD)[0], 0)
+        self.assertEqual(self.version(".refresh"), OLD)
+        self.assertEqual(self.hub.dispatched, [])
+
+    def test_check_requests_the_missing_head_once_then_stages_it_on_a_later_check(self):
+        self.hub.add(OLD)
+        self.hub.head = "next"
+        self.hub.add(NEW)
+        for mode in ("check", "refetch"):
+            self.assertEqual(self.run_updater(mode, T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(self.hub.dispatched, [{"ref": "custom", "inputs": {"version": OLD}}])
+        self.assertIsNone(self.version(".refresh"))
+        self.hub.add(OLD, event="workflow_dispatch")
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD)[0], 0)
+        self.assertEqual(interface_update.built_from(self.folder + ".refresh"), "next")
+        self.assertEqual(len(self.hub.dispatched), 1)
+
+    def test_check_leaves_running_and_failed_builds_alone_until_the_head_changes(self):
+        self.t3()
+        for status, conclusion in (("in_progress", None), ("completed", "failure")):
+            self.hub.add(OLD, event="workflow_dispatch", status=status, conclusion=conclusion)
+            self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+            self.assertEqual(self.hub.dispatched, [])
+            self.assertEqual(self.calls("start"), [])
+            self.assertFalse(os.path.exists(os.path.join(self.folder, "interface-update.json")))
+        self.hub.head = "another"
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(len(self.hub.dispatched), 1)
+
+    def test_check_is_quiet_when_dispatch_is_refused(self):
+        self.hub.add(NEW)
+        self.assertEqual(self.run_updater("prepare")[0], 0)
+        notice = self.told()
+        self.hub.dispatch_answer = 422
+        for _ in range(2):
+            self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(len(self.hub.dispatched), 1)
+        self.assertEqual(self.told(), notice)
+        self.assertEqual((self.version(), self.version(".staged")), (OLD, NEW))
+        self.assertIsNone(self.version(".refresh"))
+
     def test_refresh_never_displaces_the_next_version_or_its_notice(self):
         self.hub.add(NEW)
         self.assertEqual(self.run_updater("prepare")[0], 0)

@@ -23,6 +23,7 @@ To repair a build that does not fit a new T3, read `REPAIR.md`.
 | `t3-interface.refresh/`                     | A checked build for the running T3, waiting for the user to choose Load now.             |
 | `t3-interface.previous/`                    | The interface that was in place before the last change, for going back.                |
 | `t3-interface.updating`                     | Held while the updater runs.                                                           |
+| `t3-interface.requests/`                    | A record of each same-version build request so restarts cannot repeat it.               |
 | `t3-interface.repairs.json`                 | Which versions a repair agent was started for, and what came of it.                    |
 
 Nothing starts by itself: no background service, no login item. The interface starts the
@@ -52,8 +53,10 @@ never run `load`, swap folders by hand, or reload the window. Older copies of th
 reload on `refetch`, so leave checks to the interface.
 
 On opening and about every half hour, the interface runs `check` when the T3 updater is free.
-It checks published builds and keeps a newer one in `.refresh`. The same commit is never
-offered. If the next T3 also has an update, its notice comes first and its `.staged` build
+If the latest commit on `custom` has no build or run for the installed T3, the updater
+asks GitHub for one and returns immediately. A later check verifies the build and keeps it
+in `.refresh`. Each commit and version gets at most one request, even if GitHub refuses.
+A failed build stays quiet and starts no repair. The same commit is never offered. If the next T3 also has an update, its notice comes first and its `.staged` build
 stays put. The sidebar says **A newer interface is ready** and warns that loading reloads
 the window. Load now waits for voice input and Read Aloud in that window to finish. It
 always takes a click, even after audio stops or the app restarts.

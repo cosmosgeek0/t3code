@@ -325,18 +325,36 @@ def find_build(settings, version):
     return None
 
 
-def runs_now(settings):
+def branch_head(settings):
+    ref = asked(settings, f"/repos/{settings.repo}/git/ref/heads/{settings.branch}")
+    return (ref.get("object") or {}).get("sha")
+
+
+def runs_now(settings, head=None):
     """The builds of the branch as it is now, newest first."""
     workflow = urllib.parse.quote(os.path.basename(WORKFLOW))
     branch = urllib.parse.quote(settings.branch, safe="")
-    head = (asked(settings, f"/repos/{settings.repo}/git/ref/heads/{settings.branch}").get("object") or {}).get("sha")
+    head = head or branch_head(settings)
     runs = asked(settings, f"/repos/{settings.repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=30")
     return [run for run in runs.get("workflow_runs", []) if isinstance(run, dict) and head and run.get("head_sha") == head]
 
 
-def runs_for(settings, version):
+def runs_for(settings, version, head=None):
     """Those of them that were asked for `version`: the build names its run after it."""
-    return [run for run in runs_now(settings) if version in str(run.get("display_title"))]
+    return [run for run in runs_now(settings, head) if run.get("display_title") == f"Interface for {version}"]
+
+
+def dispatch_build(settings, version):
+    workflow = urllib.parse.quote(os.path.basename(WORKFLOW))
+    status, _, _ = github(
+        settings,
+        f"/repos/{settings.repo}/actions/workflows/{workflow}/dispatches",
+        {"ref": settings.branch, "inputs": {"version": version}},
+    )
+    if status != 204:
+        raise Failure(
+            f"There is no build for T3 Code {version} yet, and GitHub would not start one (answer {status})."
+        )
 
 
 def build_on_github(settings, version):
@@ -347,16 +365,7 @@ def build_on_github(settings, version):
         if run.get("status") == "completed" and run.get("conclusion") != "success":
             raise Unfit(version, str(run.get("html_url") or ""))
     if not runs:
-        workflow = urllib.parse.quote(os.path.basename(WORKFLOW))
-        status, _, _ = github(
-            settings,
-            f"/repos/{settings.repo}/actions/workflows/{workflow}/dispatches",
-            {"ref": settings.branch, "inputs": {"version": version}},
-        )
-        if status != 204:
-            raise Failure(
-                f"There is no build for T3 Code {version} yet, and GitHub would not start one (answer {status})."
-            )
+        dispatch_build(settings, version)
     report(
         settings,
         version,
@@ -665,16 +674,35 @@ def prepare(settings, version):
 
 
 def refetch(settings, version):
-    """Look only for published builds. Never start a build or a repair in the background."""
+    """Ask once for a missing build. Never wait for it or start a repair."""
     if built_for(settings.folder) != version:
         raise Failure("The interface does not match the running T3.")
-    current = built_from(settings.folder)
-    if built_for(settings.refresh) != version or not newer_than(settings.refresh, settings.folder):
-        shutil.rmtree(settings.refresh, ignore_errors=True)
     artifact = find_build(settings, version)
-    if not artifact:
+    commit = (artifact or {}).get("workflow_run", {}).get("head_sha")
+    head = branch_head(settings)
+    if not head:
         return
-    commit = artifact["workflow_run"].get("head_sha")
+    if commit != head:
+        # A run of any outcome is enough. GitHub may take time to list a dispatch,
+        # and a refused dispatch may never appear. Remember the attempt across restarts.
+        key = hashlib.sha256(json.dumps([settings.repo, settings.branch, head, version]).encode()).hexdigest()
+        requests = settings.folder + ".requests"
+        attempt = os.path.join(requests, key)
+        if os.path.exists(attempt) or runs_for(settings, version, head):
+            return
+        try:
+            os.makedirs(requests, exist_ok=True)
+            with open(attempt, "x", encoding="utf-8") as handle:
+                handle.write(f"{version} {head}\n")
+            dispatch_build(settings, version)
+        except (OSError, Failure):
+            # A same-version fix is optional. Keep both waiting builds and notices intact.
+            pass
+        return
+    current = built_from(settings.folder)
+    if (built_for(settings.refresh) != version or not newer_than(settings.refresh, settings.folder)
+            or not os.path.isfile(os.path.join(settings.refresh, "index.html"))):
+        shutil.rmtree(settings.refresh, ignore_errors=True)
     if commit and commit == current:
         shutil.rmtree(settings.refresh, ignore_errors=True)
     elif commit and (commit != built_from(settings.refresh) or
