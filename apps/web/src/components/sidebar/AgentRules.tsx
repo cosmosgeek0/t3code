@@ -1,13 +1,16 @@
+import { useAtomValue } from "@effect/atom-react";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { FileTextIcon, XIcon } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { RightPanelSheet } from "../RightPanelSheet";
 import { Button } from "../ui/button";
-import { type RulesFile, useAgentRulesFile } from "./AgentRulesFile";
+import { agentRulesFileAtom, type RulesFile } from "./AgentRulesFile";
 
 const TITLE = "Agent rules";
 const CLOSE = "Close agent rules";
+const SAVED = "Last saved at";
+const UNREGISTERED = "T3 needs the .agents folder added as a local project to save here.";
 const SAVE = "Save";
 const READ_ERROR = "Could not read the agent rules. Try again.";
 const SAVE_ERROR = "Could not save the agent rules. Your edits are still here.";
@@ -21,12 +24,12 @@ const QUESTION = "Discard your unsaved changes?";
 type ItemProps = { icon: ReactNode; label: string; onClick: () => void };
 
 export function AgentRules({ Item }: { Item: ComponentType<ItemProps> }) {
-  const file = useAgentRulesFile();
+  const file = useAtomValue(agentRulesFileAtom);
   const [available, setAvailable] = useState<RulesFile | null>(null);
   const [opened, setOpened] = useState<RulesFile | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
 
-  // Probe once per local connection. Read afresh on open, even after a successful probe.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- check file access for the lifetime of the local connection
   useEffect(() => {
     if (!file) return;
     let active = true;
@@ -68,6 +71,7 @@ function RulesEditor({
   const [discard, setDiscard] = useState(false);
   const dirty = original !== null && text !== original;
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- warn the window only while an unsaved draft exists
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -75,6 +79,7 @@ function RulesEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- read a fresh disk snapshot for each sheet and ignore late replies after close
   useEffect(() => {
     let active = true;
     void file.read().then((contents) => {
@@ -102,7 +107,9 @@ function RulesEditor({
     setBusy(false);
     if (result === "saved") {
       setOriginal(text);
-      setStatus(`Last saved at ${new Date().toLocaleTimeString()}`);
+      setStatus(`${SAVED} ${new Date().toLocaleTimeString()}`);
+    } else if (result === "unregistered") {
+      setStatus(UNREGISTERED);
     } else {
       setStatus(result === "changed" ? CHANGED : SAVE_ERROR);
     }

@@ -1,3 +1,4 @@
+import { RegistryProvider } from "@effect/atom-react";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -6,19 +7,18 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { SidebarProvider } from "../ui/sidebar";
-import { type RulesFile, useAgentRulesFile } from "./AgentRulesFile";
+import { agentRulesFileAtom, type RulesFile } from "./AgentRulesFile";
 import { SidebarChromeFooter } from "./SidebarChrome";
 
-vi.mock("./AgentRulesFile", () => ({ useAgentRulesFile: vi.fn() }));
-
 function footer(file: RulesFile | null) {
-  vi.mocked(useAgentRulesFile).mockReturnValue(file);
   return render(
-    <SidebarProvider>
-      <SharedTooltipProvider>
-        <SidebarChromeFooter isElectron />
-      </SharedTooltipProvider>
-    </SidebarProvider>,
+    <RegistryProvider initialValues={[[agentRulesFileAtom, file]]}>
+      <SidebarProvider>
+        <SharedTooltipProvider>
+          <SidebarChromeFooter isElectron />
+        </SharedTooltipProvider>
+      </SidebarProvider>
+    </RegistryProvider>,
   );
 }
 

@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   executeAtomQuery,
   runAtomCommand,
@@ -11,18 +10,19 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { isElectron } from "~/env";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useEnvironmentConnected } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
 import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { projectEnvironment } from "~/state/projects";
-import { useEnvironmentScope } from "~/state/session";
+import { environmentSession, sessionHasScope } from "~/state/session";
+
+const isWriteError = Schema.is(ProjectWriteFileError);
 
 export interface RulesFile {
   read: () => Promise<string | null>;
   write: (edit: {
     contents: string;
     ifRevisions: string[];
-  }) => Promise<"saved" | "changed" | "failed">;
+  }) => Promise<"saved" | "changed" | "unregistered" | "failed">;
 }
 
 // The home path stays stable across unrelated server configuration changes.
@@ -35,9 +35,9 @@ const homeAtom = Atom.make((get) => {
 // Pin both operations to this computer, independent of the thread and its workspace.
 const fileAtom = Atom.make((get): RulesFile | null => {
   const environmentId = get(localEnvironmentIdAtom);
-  const cwd = get(homeAtom);
-  if (!environmentId || !cwd) return null;
-  const target = { cwd, relativePath: ".agents/AGENTS.md" };
+  const home = get(homeAtom);
+  if (!environmentId || !home) return null;
+  const target = { cwd: `${home}/.agents`, relativePath: "AGENTS.md" };
   return {
     async read() {
       const result = await executeAtomQuery(
@@ -45,8 +45,9 @@ const fileAtom = Atom.make((get): RulesFile | null => {
         projectEnvironment.readFile({ environmentId, input: { ...target, allowMissing: true } }),
         { refresh: true, reportFailure: false },
       );
-      if (result._tag === "Failure" || result.value.truncated || result.value.exists === false)
-        return null;
+      if (result._tag === "Failure") return null;
+      const { truncated, exists, readOnly } = result.value;
+      if (truncated || exists === false || readOnly) return null;
       return result.value.contents;
     },
     async write(edit) {
@@ -58,18 +59,19 @@ const fileAtom = Atom.make((get): RulesFile | null => {
       );
       if (result._tag === "Success") return "saved";
       const error = squashAtomCommandFailure(result);
-      return Schema.is(ProjectWriteFileError)(error) && error.failure === "changed_on_disk"
-        ? "changed"
-        : "failed";
+      if (!isWriteError(error)) return "failed";
+      if (error.failure === "workspace_path_outside_root") return "unregistered";
+      return error.failure === "changed_on_disk" ? "changed" : "failed";
     },
   };
 });
 
-export function useAgentRulesFile(): RulesFile | null {
-  const environmentId = useAtomValue(localEnvironmentIdAtom);
-  const connected = useEnvironmentConnected(environmentId);
-  const read = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
-  const write = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
-  const file = useAtomValue(fileAtom);
-  return isElectron && connected && read && write ? file : null;
-}
+export const agentRulesFileAtom = Atom.make((get) => {
+  if (!isElectron) return null;
+  const id = get(localEnvironmentIdAtom);
+  if (!id || get(environmentPresentations.connectionPhaseAtom(id)) !== "connected") return null;
+  const session = get(environmentSession.sessionStateAtom(id));
+  if (!sessionHasScope(session, AuthFilesystemReadScope)) return null;
+  if (!sessionHasScope(session, AuthFilesystemWriteScope)) return null;
+  return get(fileAtom);
+});
