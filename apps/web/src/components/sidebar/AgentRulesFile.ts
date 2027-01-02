@@ -78,11 +78,14 @@ export function useAgentDialog(
 ) {
   const project = useAtomValue(rulesProjectAtom);
   if (!project || !file) return {};
-  const path = rulesTabPath(project, host);
-  if (file.relativePath !== path) return {};
+  const path = file.relativePath;
+  const local = host === project.environmentId && path.startsWith(`${project.cwd}/`);
+  const relativePath = local ? path.slice(project.cwd.length + 1) : NAME;
+  const notes = local && /^memory\/[A-Za-z0-9._-]+\.md$/.test(relativePath);
+  if (!notes && path !== rulesTabPath(project, host)) return {};
   return {
     ...project,
-    relativePath: NAME,
+    relativePath,
     onPendingChange: (_path: string, value: boolean) => pending(path, value),
   };
 }
