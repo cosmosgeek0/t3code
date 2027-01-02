@@ -92,6 +92,7 @@ jobs:
         run: >-
           vp test run
           src/agentPanel.logic.test.ts
+          src/components/chat/ThreadNotes.browser.test.tsx
           src/components/chat/machineChoice.test.ts
           src/components/chat/machineLoad.logic.test.ts
           src/components/chat/MachineGpu.browser.test.tsx

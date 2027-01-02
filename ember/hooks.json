@@ -7,6 +7,11 @@
       "feature": "Keep the goal's line to its state, tokens and time"
     },
     {
+      "file": "apps/web/src/components/chat/ThreadDetailsPanel.tsx",
+      "lines": 2,
+      "feature": "Show chat notes below Context when the file exists"
+    },
+    {
       "file": "apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx",
       "lines": 6,
       "feature": "Show local GPU use and colour machine bars"
