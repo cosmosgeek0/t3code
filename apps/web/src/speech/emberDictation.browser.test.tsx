@@ -47,7 +47,9 @@ function audioSource(recognize: (pcm: Float32Array) => Promise<string>) {
   const track = new EventTarget();
   const stream = { getTracks: () => [Object.assign(track, { stop() {} })] };
   const microphone = resources.use(
-    vi.spyOn(navigator.mediaDevices, "getUserMedia").mockResolvedValue(stream as unknown as MediaStream),
+    vi
+      .spyOn(navigator.mediaDevices, "getUserMedia")
+      .mockResolvedValue(stream as unknown as MediaStream),
   );
   let receive: (event: { data: Float32Array | "stopped" }) => void;
   resources.use(
