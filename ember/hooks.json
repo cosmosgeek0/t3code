@@ -47,6 +47,11 @@
       "feature": "Reading aloud with the ChatGPT voice"
     },
     {
+      "file": "apps/web/src/components/settings/ProviderInstanceDetail.tsx",
+      "lines": 6,
+      "feature": "Choose the Codex compaction threshold and show the model limits"
+    },
+    {
       "file": "apps/web/src/components/settings/ReadAloudSettingsSection.tsx",
       "lines": 7,
       "feature": "Choosing the ChatGPT voice in Settings"

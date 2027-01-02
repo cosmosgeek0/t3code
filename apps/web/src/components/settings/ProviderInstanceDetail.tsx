@@ -64,6 +64,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
+import { CodexCompactionSetting } from "./CodexCompactionSetting";
 import {
   type CustomModelSave,
   customModelsKey,
@@ -673,6 +674,11 @@ export function ProviderInstanceDetail({
               }
             />
           ))}
+        {instance.driver === "codex" && !managedRuntime ? (
+          <CodexCompactionSetting
+            {...{ environmentId, instanceId, instance, provider, instanceLocks, onUpdate }}
+          />
+        ) : null}
         <div inert={instanceLocks?.wholeEnvironment}>
           {instanceLocks?.wholeEnvironment ? (
             <div className="px-3 pt-3 sm:px-4">
