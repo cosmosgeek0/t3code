@@ -100,6 +100,7 @@ jobs:
           src/speech/emberWire.browser.test.ts
           src/components/settings/ChatGptAccountRow.browser.test.tsx
           src/components/settings/ChatGptVoiceSetting.browser.test.tsx
+          src/components/sidebar/AgentRules.browser.test.tsx
           src/components/sidebar/InterfaceUpdateNotice.browser.test.tsx
           src/components/sidebar/InterfaceUpdateNoticeRefresh.browser.test.tsx
           src/components/preview/ChromeLoginImport.browser.test.tsx
