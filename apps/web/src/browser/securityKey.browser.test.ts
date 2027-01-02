@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
-import { installKeyScript, keyOrigin } from "./securityKey";
+import { page, userEvent } from "vite-plus/test/browser";
+import { installKeyScript, keyOrigin, watchKeyGuest } from "./securityKey";
 import { makeExchange, runCeremony, type KeyRequest } from "./securityKeyClient";
 import { securityKeyDialog } from "./securityKeyDialog";
 
@@ -218,4 +219,71 @@ it("accepts one authenticated reply only with the correct request number", async
   );
   expect(JSON.parse(new TextDecoder().decode(result))).toEqual({ action: "ready" });
   await expect(exchange({ action: "poll" })).rejects.toThrow();
+});
+
+it("round trips through the trusted host dialog, cancels, retries and returns to the same guest", async () => {
+  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  using _visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const view = document.createElement("webview");
+  view.tabIndex = 0;
+  document.body.append(view);
+  const win = { origin, PublicKeyCredential };
+  const container = { create: vi.fn(), get: vi.fn() } as unknown as CredentialsContainer;
+  const fakeNavigator = { credentials: container };
+  const doc = { hasFocus: () => true, visibilityState: "visible" };
+  const location = { origin, protocol: "https:" };
+  const host = Object.assign(view, {
+    getURL: () => origin + "/test",
+    executeJavaScript: async (code: string) => {
+      const evaluate = new Function(
+        "window",
+        "top",
+        "location",
+        "navigator",
+        "document",
+        "isSecureContext",
+        "addEventListener",
+        "return " + code,
+      );
+      return evaluate(win, win, location, fakeNavigator, doc, true, () => {}) as unknown;
+    },
+  });
+  const requested: KeyRequest[] = [];
+  const stop = watchKeyGuest(
+    host,
+    () => true,
+    async () => true,
+    async (r) => {
+      requested.push(r);
+      return wire;
+    },
+  );
+  try {
+    view.focus();
+    view.dispatchEvent(new Event("dom-ready"));
+    await vi.waitFor(() => expect(Object.hasOwn(win, Symbol.for("t3.security-key"))).toBe(true));
+    const args = { publicKey: { challenge: new Uint8Array([1, 2, 3]) } };
+    const first = container.get(args);
+    const denied = expect(first).rejects.toMatchObject({ name: "NotAllowedError" });
+    const dialog = page.getByRole("dialog", { name: "USB security key" });
+    await expect.element(dialog).toBeVisible();
+    expect(document.querySelector("dialog")?.textContent).toContain(origin);
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await denied;
+    expect(requested).toHaveLength(0);
+    expect(document.activeElement).toBe(view);
+    const retry = container.get(args);
+    await expect.element(dialog).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Use YubiKey" }));
+    const signed = (await retry) as PublicKeyCredential;
+    expect(signed.toJSON()).toEqual(wire);
+    expect(requested).toMatchObject([
+      { origin, operation: "get", publicKey: { challenge: "AQID" } },
+    ]);
+    expect(document.activeElement).toBe(view);
+    await expect.element(dialog).not.toBeInTheDocument();
+  } finally {
+    stop();
+    view.remove();
+  }
 });
