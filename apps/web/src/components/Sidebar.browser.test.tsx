@@ -148,19 +148,25 @@ describe("sidebar header new thread", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: "Home", exact: true }));
-    await expect.element(page.getByText("Choose a machine")).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByText("Choose a machine")).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/"));
     expect(openCommandPalette).not.toHaveBeenCalled();
     expect(startThread).not.toHaveBeenCalled();
     vi.mocked(openCommandPalette).mockClear();
 
+    if (scenario.picker) {
+      const bus =
+        await vi.importActual<typeof import("../commandPaletteBus")>("../commandPaletteBus");
+      vi.mocked(openCommandPalette).mockImplementationOnce(bus.openCommandPalette);
+    }
     await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
     if (scenario.picker) {
       expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
+      await expect.element(page.getByText("Choose a machine")).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(page.getByText("Choose a machine")).not.toBeInTheDocument();
       expect(startThread).not.toHaveBeenCalled();
     } else {
       expect(openCommandPalette).not.toHaveBeenCalled();

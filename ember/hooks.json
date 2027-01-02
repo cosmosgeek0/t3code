@@ -4,7 +4,7 @@
     {
       "file": "apps/web/src/components/sidebar/SidebarThreadHeader.tsx",
       "lines": 5,
-      "feature": "Show the machine and folder picker for Home and New thread"
+      "feature": "Take Home to the start screen and show the machine and folder picker for New thread"
     },
     {
       "file": "apps/web/src/commandPaletteBus.ts",
