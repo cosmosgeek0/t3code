@@ -136,13 +136,6 @@ check. Expiry does not remove text already present in model context. Never inclu
 a real inbox in the repository or the settings backup. The build does not install hooks.
 Run `python3 -I -B ember/test_reference.py` and `vp test run apps/web/src/components/chat/ShareReference.browser.test.tsx`.
 
-**Carried fixes** are the other kind of change: fixes to official code itself, kept on `BRANCH`
-until official T3 has them. They change official lines in place and are listed by name under
-`carried` in `ember/hooks.json`. They collide more easily than hooks. When official T3 changed
-the same lines: if official now fixes the same problem, take official's lines and remove the
-file from the list; if not, put our fix back on top of the new official lines and keep its test
-passing. Read the fix's commit message on `BRANCH` to know what it is for.
-
 ## Optional USB security key
 
 Our code is in `apps/web/src/browser/securityKey*` and `ember/security_key.py`. Keep the
@@ -151,6 +144,13 @@ offers this extra choice. Preserve the trusted host origin, focus and navigation
 Never pass a PIN, key state or the local channel secret into a guest, terminal input or log.
 Run the separate tests in `custom-check.yml`, including the stand-in browser and USB tests.
 See `ember/SECURITY-KEY.md` for installation, the manual test and removal.
+
+**Carried fixes** are the other kind of change: fixes to official code itself, kept on `BRANCH`
+until official T3 has them. They change official lines in place and are listed by name under
+`carried` in `ember/hooks.json`. They collide more easily than hooks. When official T3 changed
+the same lines: if official now fixes the same problem, take official's lines and remove the
+file from the list; if not, put our fix back on top of the new official lines and keep its test
+passing. Read the fix's commit message on `BRANCH` to know what it is for.
 
 ## Dictation
 
