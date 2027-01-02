@@ -1,5 +1,6 @@
+import { randomUUID } from "../lib/utils";
 import { isElectron } from "../env";
-import { hasKeySupport, useUsbKey, type KeyRequest } from "./securityKeyClient";
+import { hasKeySupport, performWithUsbKey, type KeyRequest } from "./securityKeyClient";
 import { securityKeyDialog } from "./securityKeyDialog";
 import source from "./securityKeyPage.js.template?raw";
 
@@ -86,7 +87,7 @@ async function promptForKey(
     if (!isCurrent()) return { action: "cancel" };
     ui.prompt.message("Waiting for your security key…");
     const { origin, operation, publicKey } = request;
-    const credential = await useUsbKey({ origin, operation, publicKey }, ui.prompt, signal);
+    const credential = await performWithUsbKey({ origin, operation, publicKey }, ui.prompt, signal);
     signal.throwIfAborted();
     return { action: "done", credential };
   } catch (error) {
@@ -138,7 +139,7 @@ export function attachSecurityKey(guest: Guest, isVisible: () => boolean) {
     const alive = () =>
       !detached && !controller.signal.aborted && guest.isConnected && read() === origin;
     if (!(await (supported ??= hasKeySupport())) || !alive()) return;
-    const channel = crypto.randomUUID();
+    const channel = randomUUID();
     if ((await guest.executeJavaScript(installKeyScript(channel))) !== true) return;
     const evaluate = (expr: string) => guest.executeJavaScript(inGuest(origin, channel, expr));
     while (alive()) {

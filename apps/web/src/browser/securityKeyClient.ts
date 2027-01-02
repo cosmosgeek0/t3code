@@ -127,7 +127,7 @@ export async function runCeremony(
   }
 }
 
-export async function useUsbKey(request: KeyRequest, ui: KeyPrompt, signal: AbortSignal) {
+export async function performWithUsbKey(request: KeyRequest, ui: KeyPrompt, signal: AbortSignal) {
   const host = localHost();
   if (!host || window.location.origin !== "t3code://app") throw new Error("No local helper");
   const path = pathFor(host.home);

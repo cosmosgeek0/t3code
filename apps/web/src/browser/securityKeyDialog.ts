@@ -6,7 +6,8 @@ export function securityKeyDialog(request: KeyRequest, signal: AbortSignal, canc
   const dialog = document.createElement("dialog");
   dialog.className =
     "m-auto w-96 max-w-[90%] rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-lg backdrop:bg-black/40";
-  dialog.setAttribute("aria-label", "USB security key");
+  const titleLabel = "USB security key";
+  dialog.setAttribute("aria-label", titleLabel);
   const title = document.createElement("h2");
   title.className = "text-base font-semibold";
   title.textContent =
@@ -23,7 +24,7 @@ export function securityKeyDialog(request: KeyRequest, signal: AbortSignal, canc
   input.spellcheck = false;
   input.maxLength = 63;
   input.placeholder = "Security key PIN";
-  input.setAttribute("aria-label", "Security key PIN");
+  input.setAttribute("aria-label", input.placeholder);
   input.className =
     "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground";
   const actions = document.createElement("div");
