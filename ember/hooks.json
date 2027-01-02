@@ -83,8 +83,8 @@
     },
     {
       "file": "apps/web/src/components/chat/ChatComposer.tsx",
-      "lines": 7,
-      "feature": "Replace the clip with Machine, Folder and Access in the footer and collapsed mobile controls"
+      "lines": 5,
+      "feature": "Replace the clip with Machine and Folder in the footer and collapsed mobile controls"
     },
     {
       "file": "apps/web/src/components/chat/ThreadHandoffDialog.tsx",

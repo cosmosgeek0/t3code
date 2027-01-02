@@ -1,4 +1,4 @@
-import { accessFor, workControls, type MachineChoice } from "./ComposerMachine";
+import { workControls, type MachineChoice } from "./ComposerMachine";
 import { createStore } from "zustand";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
@@ -5187,9 +5187,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
-  const access = accessFor(compatibleRuntimeMode, compatibleRuntimeModeOptions);
-  const modes = access(handleRuntimeModeChange, runtimeModeLimitsFor);
-  const work = workControls(props.machineChoice, routeThreadRef, modes);
+  const work = workControls(props.machineChoice, routeThreadRef);
   const workBusy = isSendBusy || phase === "running" || requiresSelections;
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (

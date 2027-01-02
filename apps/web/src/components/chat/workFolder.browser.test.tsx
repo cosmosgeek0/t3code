@@ -13,9 +13,8 @@ import { BranchToolbar } from "../BranchToolbar";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import type { EnvironmentPresentation } from "../../state/environments";
-import { accessFor, footerMenus, workMenu, workControls, workspaceOnly } from "./ComposerMachine";
+import { footerMenus, workMenu, workControls, workspaceOnly } from "./ComposerMachine";
 import { ComposerAttachButton } from "./ComposerAttachmentStrip";
-import { resolveRuntimeModeOption } from "./runtimeModeConfig";
 import { ComposerSurface } from "./ComposerSurface";
 import css from "../../index.css?inline";
 
@@ -73,8 +72,7 @@ it.each([
   const draftId = draft ? DraftId.make("new") : null;
   const thread = { environmentId, threadId: ThreadId.make("chat") };
   const choice = footerMenus(workMenu(project, draftId, null, false, false), [presentation]);
-  const access = accessFor("full-access", [resolveRuntimeModeOption("full-access")])(vi.fn(), null);
-  const work = workControls(choice.machineChoice, thread, access);
+  const work = workControls(choice.machineChoice, thread);
   await using screen = await render(
     <RegistryContext value={registry}>
       <div style={{ width }}>
@@ -115,11 +113,13 @@ it.each([
   await expect.element(machine).toBeEnabled();
   await expect.element(folder).toBeEnabled();
   await expect
-    .element(screen.getByRole("button", { name: "Permissions: Full access" }))
-    .toBeVisible();
+    .element(screen.getByRole("button", { name: /^Permissions:/ }))
+    .not.toBeInTheDocument();
   const row = screen.container.querySelector<HTMLElement>("[data-chat-composer-footer]")!;
-  expect(row.querySelectorAll("[data-work-controls] button")).toHaveLength(3);
-  expect(screen.container.querySelectorAll("button")).toHaveLength(5);
+  expect(row.querySelectorAll("[data-work-controls] button")).toHaveLength(2);
+  expect(row.querySelectorAll('button[aria-label^="Machine ·"]')).toHaveLength(1);
+  expect(row.querySelectorAll('button[aria-label^="Folder ·"]')).toHaveLength(1);
+  expect(screen.container.querySelectorAll("button")).toHaveLength(4);
   expect(row.querySelector(".lucide-paperclip")).toBeNull();
   expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   const label = row.querySelector<HTMLElement>("[data-composer-label]")!;

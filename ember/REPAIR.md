@@ -91,7 +91,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/useThreadLifecycle.tsx` | 2 | Open subagents beside the current thread. |
 | `state/linkedThreadView.ts` | 3 | Open subagents beside the current thread. |
 | `components/ChatView.tsx` | 5 | Pass the project, draft and thread state to the work controls. |
-| `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine, Folder and Access in the footer and collapsed mobile controls. |
+| `components/chat/ChatComposer.tsx` | 5 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 

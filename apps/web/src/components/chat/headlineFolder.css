@@ -9,8 +9,7 @@
 }
 
 @container composer-surface (width < 44rem) {
-  [data-work-controls] [data-composer-label],
-  [data-work-controls] [data-composer-control-label] {
+  [data-work-controls] [data-composer-label] {
     display: none;
   }
 }

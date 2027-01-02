@@ -13,12 +13,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { FolderIcon, MonitorIcon } from "lucide-react";
-import type { ComponentProps } from "react";
 import type { DraftId } from "~/composerDraftStore";
-import {
-  RuntimeModeLimitsTargetContext,
-  type RuntimeModeLimitsTarget,
-} from "~/state/runtimeModeLimits";
 import { type EnvironmentPresentation, useEnvironments } from "~/state/environments";
 import { canMoveThreadsAtom, openThreadHandoffDialog } from "~/state/threadHandoff";
 import { canMoveThreadWorkspaceAtom, openThreadWorkspaceDialog } from "~/state/threadWorkspace";
@@ -27,7 +22,6 @@ import { ComposerContextLabel } from "../ComposerContextLabel";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerControl } from "./ComposerControl";
-import { ComposerFooterModeControls } from "./ComposerFooterControls";
 import { DraftMenus } from "./WorkFolderPicker";
 import { moveAction } from "./machineChoice";
 
@@ -64,38 +58,11 @@ export function workspaceOnly() {
   return { trailing: null };
 }
 
-type Access = ComponentProps<typeof ComposerFooterModeControls>;
-
-export function accessFor(
-  runtimeMode: Access["runtimeMode"],
-  runtimeModeOptions: Access["runtimeModeOptions"],
-) {
-  return (
-    onRuntimeModeChange: Access["onRuntimeModeChange"],
-    target: RuntimeModeLimitsTarget | null,
-  ) => (
-    <RuntimeModeLimitsTargetContext value={target}>
-      <ComposerFooterModeControls
-        size="xs"
-        runtimeMode={runtimeMode}
-        runtimeModeOptions={runtimeModeOptions}
-        onRuntimeModeChange={onRuntimeModeChange}
-      />
-    </RuntimeModeLimitsTargetContext>
-  );
-}
-
-export function workControls(
-  choice: MachineChoice | undefined,
-  thread: ScopedThreadRef,
-  modes: React.ReactNode,
-) {
+export function workControls(choice: MachineChoice | undefined, thread: ScopedThreadRef) {
   return (busy: boolean, fallback: React.ReactNode) =>
     choice ? (
       <div data-work-controls className="flex shrink-0 items-center gap-1">
-        <WorkControls key={thread.threadId} choice={choice} thread={thread} busy={busy}>
-          {modes}
-        </WorkControls>
+        <WorkControls key={thread.threadId} choice={choice} thread={thread} busy={busy} />
       </div>
     ) : (
       fallback
@@ -106,12 +73,10 @@ function WorkControls({
   choice,
   thread,
   busy,
-  children,
 }: {
   choice: MachineChoice;
   thread: ScopedThreadRef;
   busy: boolean;
-  children: React.ReactNode;
 }) {
   const gt = useGT();
 
@@ -157,15 +122,12 @@ function WorkControls({
   const folderLabel = gt`Folder · ${{ folder }}`;
   if (draftId && project)
     return (
-      <>
-        <DraftMenus
-          environments={environments}
-          project={project}
-          draftId={draftId}
-          locked={!!reason}
-        />
-        {children}
-      </>
+      <DraftMenus
+        environments={environments}
+        project={project}
+        draftId={draftId}
+        locked={!!reason}
+      />
     );
   return (
     <>
@@ -185,7 +147,6 @@ function WorkControls({
         reason={folderReason}
         open={moveAction(thread, folderReason, (ref) => openThreadWorkspaceDialog(ref, "project"))}
       />
-      {children}
     </>
   );
 }
