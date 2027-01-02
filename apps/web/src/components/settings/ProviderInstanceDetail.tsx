@@ -53,7 +53,6 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { useManagedPolicy } from "../../state/managedPolicy";
-import { CodexCompactionSetting } from "./CodexCompactionSetting";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -65,6 +64,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
+import { CodexCompactionSetting } from "./CodexCompactionSetting";
 import {
   type CustomModelSave,
   customModelsKey,
@@ -676,7 +676,7 @@ export function ProviderInstanceDetail({
           ))}
         {instance.driver === "codex" && !managedRuntime ? (
           <CodexCompactionSetting
-            {...{ environmentId, instanceId, instance, instanceLocks, onUpdate }}
+            {...{ environmentId, instanceId, instance, provider, instanceLocks, onUpdate }}
           />
         ) : null}
         <div inert={instanceLocks?.wholeEnvironment}>

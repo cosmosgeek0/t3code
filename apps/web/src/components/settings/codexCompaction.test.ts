@@ -37,6 +37,12 @@ it("caps compaction against the real window, before headroom, and checkpoints at
     checkpoint: 425_000,
   });
   expect(codexLimits(null, null, model, null).compactAt).toBe(244_800);
+  expect(codexLimits(800_000, config.window, model, 380_000)).toEqual({
+    maximum: 872_000,
+    usable: 380_000,
+    compactAt: 360_000,
+    checkpoint: 306_000,
+  });
 });
 
 it("prefers a live report and never invents a model limit from the request", () => {

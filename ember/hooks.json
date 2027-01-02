@@ -2,11 +2,6 @@
   "about": "Every place where this repository changes a file of official T3 Code. \"hooks\" are our own features: only added lines, each one calling into a file of our own. \"carried\" are fixes to official code itself, kept here until official T3 has them; they change official lines in place. ember/hooks.py check holds the repository to this list. See ember/REPAIR.md.",
   "hooks": [
     {
-      "file": "apps/web/src/components/settings/ProviderInstanceDetail.tsx",
-      "lines": 6,
-      "feature": "Choose the Codex compaction threshold and show the model limits"
-    },
-    {
       "file": "apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx",
       "lines": 6,
       "feature": "Show local GPU use and colour machine bars"
@@ -40,6 +35,11 @@
       "file": "apps/web/src/speech/readAloud.ts",
       "lines": 3,
       "feature": "Reading aloud with the ChatGPT voice"
+    },
+    {
+      "file": "apps/web/src/components/settings/ProviderInstanceDetail.tsx",
+      "lines": 6,
+      "feature": "Choose the Codex compaction threshold and show the model limits"
     },
     {
       "file": "apps/web/src/components/settings/ReadAloudSettingsSection.tsx",

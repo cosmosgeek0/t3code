@@ -100,11 +100,13 @@ export function codexLimits(
   reportedThreshold?: number | null,
 ) {
   const maximum = model?.maximum ?? null;
-  const desired = context ?? model?.window ?? maximum;
+  const percent = model?.percent && model.percent <= 100 ? model.percent : null;
+  const live = positive(reportedWindow);
+  // Project overrides can make this thread smaller than the provider's default.
+  const desired =
+    live && percent ? Math.ceil((live * 100) / percent) : (context ?? model?.window ?? maximum);
   const window = desired === null ? null : Math.min(desired, maximum ?? desired);
-  const usable =
-    reportedWindow ??
-    (window && model?.percent ? Math.floor((window * model.percent) / 100) : null);
+  const usable = live ?? (window && percent ? Math.floor((window * percent) / 100) : null);
   const limit = request ?? model?.limit;
   const compactAt =
     positive(reportedThreshold) ??

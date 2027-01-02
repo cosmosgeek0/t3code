@@ -11,10 +11,12 @@ import {
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isLiveSubagentShell } from "@t3tools/contracts/orchestrationV2";
 import type {
   ProviderInstanceConfig,
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveLiteralFilePath } from "@t3tools/shared/fileLinks";
 import { useEffect, useState } from "react";
 
@@ -86,7 +88,7 @@ async function readLimits(
 
   const [config, catalog] = await Promise.all([
     read(home, "config.toml"),
-    read(account, "models_cache.json"),
+    model ? read(account, "models_cache.json") : null,
   ]);
   return {
     config: config === null ? null : codexConfig(config),
@@ -98,12 +100,14 @@ export function CodexCompactionSetting({
   environmentId,
   instanceId,
   instance,
+  provider,
   instanceLocks,
   onUpdate,
 }: {
   environmentId: EnvironmentId;
   instanceId: ProviderInstanceId;
   instance: ProviderInstanceConfig;
+  provider?: ServerProvider | undefined;
   instanceLocks: ManagedInstanceLocks | undefined;
   onUpdate: (next: ProviderInstanceConfig) => Promise<boolean>;
 }) {
@@ -116,12 +120,11 @@ export function CodexCompactionSetting({
   const thread = useThreadOutline(ref?.environmentId === environmentId ? ref : null)?.projection;
   const selected = thread?.thread.modelSelection;
   const active = selected?.instanceId === instanceId;
-  const fallback = server?.providers.find((entry) => entry.instanceId === instanceId);
   const model = active
     ? selected.model
     : defaults?.instanceId === instanceId
       ? defaults.model
-      : (fallback?.models.find((item) => item.isDefault)?.slug ?? "");
+      : (provider?.models.find((item) => item.isDefault)?.slug ?? "");
   const live = thread?.providerThreads.find(
     (item) =>
       item.id === thread.thread.activeProviderThreadId && item.providerInstanceId === instanceId,
@@ -131,7 +134,11 @@ export function CodexCompactionSetting({
       ? (latestProviderTurnTokenUsage(keptProviderTurns(thread), thread, live) ?? live.contextUsage)
       : null;
   const busy = useAtomValue(environmentThreadShells.environmentThreadsAtom(environmentId), (rows) =>
-    rows.some((row) => row.providerInstanceId === instanceId && row.activeRunId != null),
+    rows.some(
+      (row) =>
+        row.providerInstanceId === instanceId &&
+        (row.activeRunId != null || isLiveSubagentShell(row)),
+    ),
   );
 
   const field = (key: string) => readProviderConfigString(instance.config, key);
@@ -256,6 +263,7 @@ export function CodexLimitRow({
     limits.compactAt === null
       ? NO_ESTIMATE
       : `Compaction ≈ ${count(limits.compactAt)} · Next checkpoint (85%) ≈ ${count(limits.checkpoint)}`;
+  const summary = invalid ? INVALID : `Requested ${request} · ${timing}`;
   const canSave = !invalid && changed && !disabled && !busy;
 
   return (
@@ -270,7 +278,7 @@ export function CodexLimitRow({
       description={description}
       status={
         <div aria-live="polite" className="space-y-1">
-          <div>{invalid ? INVALID : `Requested ${request} · ${timing}`}</div>
+          <div>{summary}</div>
           {changed && !invalid ? <div>{busy ? BUSY : APPLY}</div> : null}
         </div>
       }
