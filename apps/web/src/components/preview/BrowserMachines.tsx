@@ -19,6 +19,7 @@ import { Machine, machineAddress, startPageGroups, withMachines } from "./startP
 
 const Machines = Schema.Array(Machine);
 const labels = {
+  unreadable: "The start page list could not be read.",
   add: "Add machine",
   edit: "Edit",
   name: "Name",
@@ -124,7 +125,7 @@ export function StartPage({ onOpen, disabled, threadRef, groups }: Props & { gro
       <div className="mx-auto my-auto flex w-full max-w-3xl flex-col gap-6">
         {groups === null && (
           <p role="status" className="text-sm text-muted-foreground">
-            The start page list could not be read.
+            {labels.unreadable}
           </p>
         )}
         {sections.map((section, index) => (
@@ -205,13 +206,17 @@ export function StartPage({ onOpen, disabled, threadRef, groups }: Props & { gro
                     key={item.address}
                     className="flex min-w-0 items-center rounded-lg border border-border bg-card pe-1 hover:bg-accent/40"
                   >
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      title={item.address}
-                      aria-label={item.name}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 p-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
-                      onClick={() => onOpen(item.address)}
+                    <SharedTooltipTrigger
+                      label={item.name + " · " + item.address}
+                      render={
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          aria-label={item.name}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 p-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                          onClick={() => onOpen(item.address)}
+                        />
+                      }
                     >
                       <span
                         aria-hidden
@@ -226,7 +231,7 @@ export function StartPage({ onOpen, disabled, threadRef, groups }: Props & { gro
                       <span dir="auto" className="truncate text-sm font-medium">
                         {item.name}
                       </span>
-                    </button>
+                    </SharedTooltipTrigger>
                     {item.editable && (
                       <SharedTooltipTrigger
                         label={labels.edit + " " + item.name}
