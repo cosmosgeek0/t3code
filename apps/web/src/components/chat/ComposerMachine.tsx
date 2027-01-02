@@ -19,7 +19,7 @@ import {
   RuntimeModeLimitsTargetContext,
   type RuntimeModeLimitsTarget,
 } from "~/state/runtimeModeLimits";
-import { useEnvironments } from "~/state/environments";
+import { type EnvironmentPresentation, useEnvironments } from "~/state/environments";
 import { canMoveThreadsAtom, openThreadHandoffDialog } from "~/state/threadHandoff";
 import { canMoveThreadWorkspaceAtom, openThreadWorkspaceDialog } from "~/state/threadWorkspace";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -32,6 +32,7 @@ import { DraftMenus } from "./WorkFolderPicker";
 import { moveAction } from "./machineChoice";
 
 export interface MachineChoice {
+  environments: readonly EnvironmentPresentation[];
   project: EnvironmentProject | null;
   draftId: DraftId | null;
   shell: EnvironmentThreadShell | null;
@@ -45,15 +46,18 @@ export function workMenu(
   shell: EnvironmentThreadShell | null,
   hasActiveSubagents: boolean,
   locked: boolean,
-): MachineChoice {
+): Omit<MachineChoice, "environments"> {
   return { project, draftId, shell, hasActiveSubagents, locked };
 }
 
-export function footerMenus(machineChoice: MachineChoice): {
+export function footerMenus(
+  choice: Omit<MachineChoice, "environments">,
+  environments: readonly EnvironmentPresentation[],
+): {
   machineChoice: MachineChoice;
   permissionsShownInStrip?: boolean;
 } {
-  return { machineChoice, permissionsShownInStrip: true };
+  return { machineChoice: { ...choice, environments }, permissionsShownInStrip: true };
 }
 
 export function workspaceOnly() {
@@ -111,7 +115,7 @@ function WorkControls({
 }) {
   const gt = useGT();
 
-  const { environments } = useEnvironments();
+  const { environments } = choice;
   const current = environments.find((e) => e.environmentId === thread.environmentId);
   const allowed = useAtomValue(canMoveThreadsAtom(thread.environmentId));
   const movable = useAtomValue(canMoveThreadWorkspaceAtom(thread.environmentId));
@@ -154,7 +158,12 @@ function WorkControls({
   if (draftId && project)
     return (
       <>
-        <DraftMenus project={project} draftId={draftId} locked={!!reason} />
+        <DraftMenus
+          environments={environments}
+          project={project}
+          draftId={draftId}
+          locked={!!reason}
+        />
         {children}
       </>
     );

@@ -13,7 +13,7 @@ import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { newProjectId } from "~/lib/utils";
 import { useProjects, waitForProject } from "~/state/entities";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { type EnvironmentPresentation, usePrimaryEnvironmentId } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { readEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -44,16 +44,17 @@ export function skipEmptyStrip(git: boolean, trailing: React.ReactNode) {
 }
 
 export function DraftMenus({
+  environments,
   project,
   draftId,
   locked,
 }: {
+  environments: readonly EnvironmentPresentation[];
   project: EnvironmentProject;
   draftId: DraftId;
   locked: boolean;
 }) {
   const gt = useGT();
-  const { environments } = useEnvironments();
   const projects = useProjects();
   const start = useNewThreadHandler();
   const { openScratchProject, scratchWorkspaceRootFor } = useScratchProject();

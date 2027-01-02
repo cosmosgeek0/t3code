@@ -10,12 +10,9 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { environmentProjects } from "../../state/projects";
 import { BranchToolbar } from "../BranchToolbar";
-import {
-  PrimaryConnectionTarget,
-  type EnvironmentPresentation,
-} from "@t3tools/client-runtime/connection";
+import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
-import { environmentPresentations } from "../../state/presentation";
+import type { EnvironmentPresentation } from "../../state/environments";
 import { accessFor, footerMenus, workMenu, workControls, workspaceOnly } from "./ComposerMachine";
 import { ComposerAttachButton } from "./ComposerAttachmentStrip";
 import { resolveRuntimeModeOption } from "./runtimeModeConfig";
@@ -44,6 +41,11 @@ it.each([
   };
   const atom = environmentProjects.projectAtom(scopeProjectRef(environmentId, projectId));
   const presentation: EnvironmentPresentation = {
+    environmentId,
+    label: "Mac",
+    displayUrl: null,
+    relayManaged: false,
+    pinned: false,
     entry: {
       target: new PrimaryConnectionTarget({
         environmentId,
@@ -58,10 +60,8 @@ it.each([
     serverConfig: null,
     refusedRouteIds: [],
   };
-  const hosts = environmentPresentations.presentationsAtom;
   const registry = AtomRegistry.make({
     initialValues: [
-      Atom.initialValue(hosts, new Map([[environmentId, presentation]])),
       Atom.initialValue(atom, project),
       Atom.initialValue(environmentProjects.projectsAtom, [project]),
     ],
@@ -70,10 +70,9 @@ it.each([
   cleanup.defer(() => registry.dispose());
   cleanup.defer(registry.mount(atom));
   cleanup.defer(registry.mount(environmentProjects.projectsAtom));
-  cleanup.defer(registry.mount(hosts));
   const draftId = draft ? DraftId.make("new") : null;
   const thread = { environmentId, threadId: ThreadId.make("chat") };
-  const choice = footerMenus(workMenu(project, draftId, null, false, false));
+  const choice = footerMenus(workMenu(project, draftId, null, false, false), [presentation]);
   const access = accessFor("full-access", [resolveRuntimeModeOption("full-access")])(vi.fn(), null);
   const work = workControls(choice.machineChoice, thread, access);
   await using screen = await render(
