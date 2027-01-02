@@ -80,7 +80,8 @@ it("explains a read failure after the file was available", async () => {
   const read = vi.fn().mockResolvedValueOnce("probe").mockResolvedValue(null);
   await using screen = await footer({ read, write: vi.fn() });
   await screen.getByRole("button", { name: "Agent rules" }).click();
-  await expect.element(page.getByText("Could not read the agent rules. Try again.")).toBeVisible();
+  await expect.element(page.getByText("Could not read the agent rules.")).toBeVisible();
+  await expect.element(button("Try again")).toBeVisible();
   await expect.element(button("Save")).toBeDisabled();
 });
 

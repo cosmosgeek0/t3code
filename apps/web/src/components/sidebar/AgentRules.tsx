@@ -12,7 +12,7 @@ const CLOSE = "Close agent rules";
 const SAVED = "Last saved at";
 const UNREGISTERED = "T3 needs the .agents folder added as a local project to save here.";
 const SAVE = "Save";
-const READ_ERROR = "Could not read the agent rules. Try again.";
+const READ_ERROR = "Could not read the agent rules.";
 const SAVE_ERROR = "Could not save the agent rules. Your edits are still here.";
 const CHANGED = "The file changed on disk. Loading the newer text will discard your edits.";
 const RETRY = "Try again";
@@ -157,7 +157,7 @@ function RulesEditor({
         </div>
       ) : (
         <div role="status" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-          {status === READ_ERROR && dirty ? READ_ERROR + " " + CHANGED : status}
+          <span>{status === READ_ERROR && dirty ? READ_ERROR + " " + CHANGED : status}</span>
           {status === CHANGED || status === READ_ERROR ? (
             <Button size="sm" variant="outline" disabled={busy} onClick={reload}>
               {dirty ? LOAD : RETRY}
