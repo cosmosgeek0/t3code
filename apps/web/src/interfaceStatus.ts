@@ -16,6 +16,7 @@ import {
 const UPDATED_KEY = "t3code:interface-updated:v1";
 
 export interface InterfaceStatus {
+  readonly refresh: boolean;
   readonly notice: InterfaceNotice | null;
   /** Set once a new build was put in place, and shown until dismissed. */
   readonly updated: InterfaceUpdated | null;
@@ -35,7 +36,13 @@ function readUpdated(): InterfaceUpdated | null {
   }
 }
 
-let status: InterfaceStatus = { notice: null, updated: null, guards: false, without: [] };
+let status: InterfaceStatus = {
+  refresh: false,
+  notice: null,
+  updated: null,
+  guards: false,
+  without: [],
+};
 let loaded = false;
 const listeners = new Set<() => void>();
 
@@ -62,6 +69,10 @@ export const interfaceStatus = {
     const shown = interfaceStatus.get();
     if (shown.guards && JSON.stringify(shown.notice) === JSON.stringify(notice)) return;
     publish({ ...shown, notice, guards: true });
+  },
+  refreshReady(refresh: boolean) {
+    const shown = interfaceStatus.get();
+    if (shown.refresh !== refresh) publish({ ...shown, refresh });
   },
   builtWithout(without: ReadonlyArray<string>) {
     if (without.length > 0) publish({ ...interfaceStatus.get(), without });

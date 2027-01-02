@@ -281,14 +281,122 @@ class UpdateTest(unittest.TestCase):
         self.hub.add(NEW)
         self.assertEqual(self.run_updater()[0], 0)
         # A fix to our own code gives a new build for the same T3.
+        self.hub.head = "fixed"
         fixed = {"version": NEW, "commit": "fixed"}
         self.hub.add(NEW, build(NEW, built=fixed), number=2)
         fetched = len(self.hub.seen)
         self.assertEqual((self.run_updater()[0], self.state(), len(self.hub.seen)), (0, ("current", NEW), fetched))
         self.assertEqual(self.run_updater("refetch")[0], 0)
+        self.assertEqual(interface_update.built_from(self.folder), "commit-1")
+        self.assertEqual(self.version(".previous"), OLD)
+        self.assertIn(f"Refresh: {NEW}", self.run_updater("status")[1])
+        self.assertEqual(self.run_updater("load")[0], 0)
         with open(os.path.join(self.folder, "build.json"), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), fixed)
-        self.assertEqual((self.state(), self.version(".previous")), (("applied", NEW), NEW))
+        self.assertEqual((self.state(), self.version(".previous")), (("current", NEW), NEW))
+
+    def test_check_uses_the_published_head_without_dispatch(self):
+        self.hub.add(OLD)
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD)[0], 0)
+        self.assertEqual(self.version(".refresh"), OLD)
+        self.assertEqual(self.hub.dispatched, [])
+
+    def test_check_requests_the_missing_head_once_then_stages_it_on_a_later_check(self):
+        self.hub.add(OLD)
+        self.hub.head = "next"
+        self.hub.add(NEW)
+        for mode in ("check", "refetch"):
+            self.assertEqual(self.run_updater(mode, T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(self.hub.dispatched, [{"ref": "custom", "inputs": {"version": OLD}}])
+        self.assertIsNone(self.version(".refresh"))
+        self.hub.add(OLD, event="workflow_dispatch")
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD)[0], 0)
+        self.assertEqual(interface_update.built_from(self.folder + ".refresh"), "next")
+        self.assertEqual(len(self.hub.dispatched), 1)
+
+    def test_check_leaves_running_and_failed_builds_alone_until_the_head_changes(self):
+        self.t3()
+        for status, conclusion in (("in_progress", None), ("completed", "failure")):
+            self.hub.add(OLD, event="workflow_dispatch", status=status, conclusion=conclusion)
+            self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+            self.assertEqual(self.hub.dispatched, [])
+            self.assertEqual(self.calls("start"), [])
+            self.assertFalse(os.path.exists(os.path.join(self.folder, "interface-update.json")))
+        self.hub.head = "another"
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(len(self.hub.dispatched), 1)
+
+    def test_check_is_quiet_when_dispatch_is_refused(self):
+        self.hub.add(NEW)
+        self.assertEqual(self.run_updater("prepare")[0], 0)
+        notice = self.told()
+        self.hub.dispatch_answer = 422
+        for _ in range(2):
+            self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(len(self.hub.dispatched), 1)
+        self.assertEqual(self.told(), notice)
+        self.assertEqual((self.version(), self.version(".staged")), (OLD, NEW))
+        self.assertIsNone(self.version(".refresh"))
+
+    def test_refresh_never_displaces_the_next_version_or_its_notice(self):
+        self.hub.add(NEW)
+        self.assertEqual(self.run_updater("prepare")[0], 0)
+        notice = self.told()
+        self.write(os.path.join(self.folder, "build.json"), json.dumps({"version": OLD, "commit": "original"}))
+
+        def run(mode):
+            return self.run_updater(mode, T3_INTERFACE_VERSION=OLD)[0]
+
+        self.hub.head = "original"
+        self.hub.add(OLD)
+        self.assertEqual(run("refetch"), 0)
+        self.assertIsNone(self.version(".refresh"))
+        self.assertEqual(run("load"), 1)
+        self.hub.head = "fixed"
+        self.hub.add(OLD)
+        self.assertEqual(run("check"), 0)
+        self.assertEqual(self.version(".refresh"), OLD)
+        self.assertEqual(self.run_updater("load")[0], 1)  # wrong running version
+        self.assertEqual(self.told(), notice)
+        self.assertEqual(run("load"), 0)
+        self.assertEqual(self.told(), notice)
+        self.assertEqual(interface_update.built_from(self.folder), "fixed")
+        self.assertEqual(interface_update.built_from(self.folder + ".previous"), "original")
+        self.assertEqual(run("refetch"), 0)
+        self.assertIsNone(self.version(".refresh"))
+        self.assertEqual(run("rollback"), 0)
+        self.assertEqual(interface_update.built_from(self.folder), "original")
+        self.assertEqual(self.version(".staged"), NEW)
+        self.assertEqual(self.run_updater("apply")[0], 0)
+        self.assertEqual(self.version(), NEW)
+
+    def test_refresh_rejects_old_and_damaged_builds_and_clears_a_duplicate(self):
+        def publish(commit, day, **options):
+            self.hub.head = commit
+            meta = {"version": NEW, "commit": commit, "built": f"2027-01-0{day}T00:00:00Z"}
+            self.hub.add(NEW, build(NEW, built=meta), **options)
+
+        publish("live", 2)
+        self.assertEqual(self.run_updater()[0], 0)
+        publish("old", 1)
+        self.assertEqual(self.run_updater("check")[0], 0)
+        self.assertIsNone(self.version(".refresh"))
+        publish("new", 3)
+        self.assertEqual(self.run_updater("refetch")[0], 0)
+        publish("broken", 4, digest="sha256:" + "0" * 64)
+        self.assertEqual(self.run_updater("check")[0], 1)
+        self.assertEqual(interface_update.built_from(self.folder + ".refresh"), "new")
+        publish("live", 5)
+        self.assertEqual(self.run_updater("refetch")[0], 0)
+        self.assertIsNone(self.version(".refresh"))
+        self.assertEqual(interface_update.built_from(self.folder), "live")
+
+    def test_apply_cannot_replace_a_matching_interface(self):
+        self.hub.add(NEW)
+        self.assertEqual(self.run_updater("prepare")[0], 0)
+        self.write(os.path.join(self.folder, "build.json"), json.dumps({"version": NEW}))
+        self.assertEqual(self.run_updater("apply")[0], 1)
+        self.assertIsNone(self.version(".previous"))
 
     def test_stages_a_checked_build_first_and_puts_it_in_place_when_asked(self):
         self.hub.add(NEW)

@@ -27,6 +27,12 @@ import { readEnvironment, readEnvironmentProviders } from "./state/environments"
  */
 const TERMINAL = { threadId: ThreadId.make("interface-update"), terminalId: "interface-update" };
 const UPDATER = ".agents/t3-interface/ember/interface_update.py";
+const REFRESH_TERMINAL = {
+  threadId: ThreadId.make("interface-check"),
+  terminalId: "interface-check",
+};
+const LOAD_TERMINAL = { threadId: ThreadId.make("interface-load"), terminalId: "interface-load" };
+const CHECK_EVERY_MS = 30 * 60_000;
 const STATUS_URL = "/interface-update.json";
 // Shared by T3's windows: the one that holds it runs the updater, the others only show.
 const LOCK = "t3code:interface-update";
@@ -102,9 +108,21 @@ async function startInstalledSettingsBackup(host: LocalHost) {
   );
 }
 
+/** Called only by Load now. Never queue a load for a later check. */
+export async function loadInterface() {
+  const host = localHost();
+  if (!host || host.version !== APP_VERSION || !interfaceStatus.get().refresh) return false;
+  await startProgram(host, LOAD_TERMINAL, `${host.home}/${UPDATER}`, {
+    T3_INTERFACE_MODE: "load",
+    T3_INTERFACE_VERSION: host.version,
+  });
+  return true;
+}
+
 /** Keeps this interface matching the T3 it runs in, and ready for the T3 that comes next. */
 export function matchInterfaceToApp() {
   let runner = false;
+  let nextCheck = 0;
   let checkedBackup = false;
   let hasUpdater: boolean | undefined;
   let started: { readonly version: string; readonly at: number; count: number } | undefined;
@@ -161,7 +179,25 @@ export function matchInterfaceToApp() {
           }
         : plan.notice,
     );
-    if (version === null || !runner) return LOOK_EVERY_MS;
+    // Keep the next T3 update's status file and terminal independent of this check.
+    const matching = host.version === APP_VERSION;
+    const waiting =
+      matching &&
+      (await programExists(host, `${host.home}/.agents/t3-interface.refresh/index.html`).catch(
+        () => false,
+      ));
+    interfaceStatus.refreshReady(waiting);
+    if (!runner) return LOOK_EVERY_MS;
+    if (matching && plan.action === "none" && Date.now() >= nextCheck) {
+      nextCheck = Date.now() + CHECK_EVERY_MS;
+      // Older updaters reject "check" safely. Their "refetch" would reload the window.
+      await startProgram(host, REFRESH_TERMINAL, `${host.home}/${UPDATER}`, {
+        T3_INTERFACE_MODE: "check",
+        T3_INTERFACE_VERSION: host.version,
+      });
+      return FOLLOW_EVERY_MS;
+    }
+    if (version === null) return LOOK_EVERY_MS;
     switch (plan.action) {
       case "wait":
         return FOLLOW_EVERY_MS;
