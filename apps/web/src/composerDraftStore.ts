@@ -1,3 +1,4 @@
+import { bindDictationFlush } from "./speech/emberDictation";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
@@ -348,6 +349,7 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
   COMPOSER_PERSIST_DEBOUNCE_MS,
 );
 
+bindDictationFlush(() => composerDebouncedStorage.flush() === "saved");
 const composerPersistStorage: PersistStorage<ComposerPersistState> = {
   getItem: (name) => {
     const raw = composerDebouncedStorage.getItem(name);

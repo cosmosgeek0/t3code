@@ -2,6 +2,26 @@
   "about": "Every place where this repository changes a file of official T3 Code. \"hooks\" are our own features: only added lines, each one calling into a file of our own. \"carried\" are fixes to official code itself, kept here until official T3 has them; they change official lines in place. ember/hooks.py check holds the repository to this list. See ember/REPAIR.md.",
   "hooks": [
     {
+      "file": "apps/web/src/speech/browserPcmCapture.ts",
+      "lines": 5,
+      "feature": "Save incoming dictation audio and recover without opening the microphone"
+    },
+    {
+      "file": "apps/web/src/speech/voiceInputSession.ts",
+      "lines": 8,
+      "feature": "Tie dictation recovery to its recording and the original audio permission"
+    },
+    {
+      "file": "apps/web/src/speech/useEnvironmentSpeechInput.ts",
+      "lines": 3,
+      "feature": "Connect recovery only to the original composer draft"
+    },
+    {
+      "file": "apps/web/src/composerDraftStore.ts",
+      "lines": 2,
+      "feature": "Flush a dictated draft before deleting its recovery audio"
+    },
+    {
       "file": "apps/web/src/components/chat/ThreadActivityBanners.tsx",
       "lines": 2,
       "feature": "Keep the goal's line to its state, tokens and time"
@@ -98,8 +118,8 @@
     },
     {
       "file": "apps/web/src/components/chat/ChatComposer.tsx",
-      "lines": 5,
-      "feature": "Replace the clip with Machine and Folder in the footer and collapsed mobile controls"
+      "lines": 7,
+      "feature": "Replace the clip with Machine and Folder in the footer and collapsed mobile controls, and offer dictation recovery"
     },
     {
       "file": "apps/web/src/components/chat/ThreadHandoffDialog.tsx",

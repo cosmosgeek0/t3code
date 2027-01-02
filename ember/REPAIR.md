@@ -63,7 +63,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 **Our own files** can be changed freely. They are everything in `ember/` (including `gpu_sampler.py` and `test_gpu_sampler.py`), the two
 `.github/workflows/custom-*.yml` files and `sync-official.yml`, and in `apps/web/src`:
 `agentPanel*.ts`, `ConnectedAgentPane.tsx`, `hiddenProgram.ts`, `interfaceStatus.ts`, `interfaceUpdate*.ts`,
-`speech/chatGpt*.ts`, `speech/ember*.ts`, `components/settings/ChatGpt*.tsx`,
+`speech/chatGpt*.ts`, `speech/ember*.ts`, `speech/emberDictation*.tsx`, `components/settings/ChatGpt*.tsx`,
 `components/sidebar/AgentRules*.ts*`, `components/sidebar/InterfaceUpdateNotice*.tsx`, `components/sidebar/useThreadHome.tsx`,
 `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/goalLine.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
@@ -95,7 +95,11 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 | `components/chat/ThreadDetailsMachineLoad.tsx` | 6 | Import the GPU row and fill rule, insert GPU after CPU and pass the rule to CPU, memory and disk. |
 | `components/chat/ThreadDetailsUsage.tsx` | 5 | Accept an optional bar colour function, apply it only to the fill, and pass the shared rule to the Context row. |
 | `components/chat/ThreadActivityBanners.tsx` | 2 | Import the short goal line and spread it after the goal's description, so the objective is not printed on the line. |
-| `components/chat/ChatComposer.tsx` | 5 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. |
+| `speech/browserPcmCapture.ts` | 5 | Save incoming dictation audio and recover without opening the microphone. |
+| `speech/voiceInputSession.ts` | 8 | Tie dictation recovery to its recording and the original audio permission. |
+| `speech/useEnvironmentSpeechInput.ts` | 3 | Connect recovery only to the original composer draft. |
+| `composerDraftStore.ts` | 2 | Flush a dictated draft before deleting its recovery audio. |
+| `components/chat/ChatComposer.tsx` | 7 | Replace the clip with Machine and Folder in the footer and collapsed mobile controls. Offer recovery inside the composer. |
 | `commandPaletteBus.ts` | 2 | Route New thread to the start screen. |
 | `components/chat/ThreadHandoffDialog.tsx` | 2 | Explain why connected machines without a link cannot take a thread. |
 

@@ -100,6 +100,7 @@ jobs:
           src/interfaceUpdate.logic.test.ts
           src/speech/chatGptPlayback.browser.test.ts
           src/speech/emberWire.browser.test.ts
+          src/speech/emberDictation.browser.test.tsx
           src/components/settings/ChatGptAccountRow.browser.test.tsx
           src/components/settings/ChatGptVoiceSetting.browser.test.tsx
           src/components/sidebar/AgentRules.browser.test.tsx

@@ -1,3 +1,4 @@
+import { dictationControls } from "./emberDictation";
 import { useAtomValue } from "@effect/atom-react";
 import {
   cancelEnvironmentSpeechModelDownload,
@@ -461,6 +462,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
           }
         : null,
       label: latestRef.current.input.label ?? null,
+      recoverable: persistent?.attachStoredAudio !== undefined,
       persistent: persistent !== null,
       open: persistent?.open ?? null,
       waitForSubmission: latestRef.current.input.waitForSubmission,
@@ -789,6 +791,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       typeof navigator !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia) &&
       typeof AudioWorkletNode !== "undefined",
+    dictation: dictationControls(session, createTarget, input, rawAudio),
     status: currentStatus,
     transcriptionEnvironmentId: destination.environmentId,
     transcriptionEnvironmentLabel: destination.label,
