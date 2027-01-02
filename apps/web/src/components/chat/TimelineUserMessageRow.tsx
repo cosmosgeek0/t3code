@@ -73,6 +73,7 @@ import {
 } from "./SnapShotAttachmentDetails";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { ShareReply } from "./ShareReferencePanel";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { formatBytes } from "../../lib/formatBytes";
@@ -1176,6 +1177,9 @@ function UserTimelineRow({
             icon={LinkIcon}
             variant="ghost"
           />
+        )}
+        {ctx.threadRef && userMessage.attribution === null && !mediaOnly && (
+          <ShareReply text={plainText} />
         )}
       </div>
     </div>

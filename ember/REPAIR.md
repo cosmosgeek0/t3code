@@ -69,7 +69,7 @@ Official T3 Code lives at `https://github.com/pingdotgg/t3code`. Each Nightly is
 `components/chat/ThreadNotes*.tsx`, `components/chat/MachineGpu*.tsx`, `components/chat/machineLoad.logic*.ts`, `components/chat/ComposerGoal*.tsx`,
 `components/chat/ComposerActivityPill*.tsx`, `components/chat/ComposerActivityPill.css`,
 `components/chat/Refurnish*.ts*`, `components/chat/RefurnishRequests.css`,
-`components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`,
+`components/chat/ShareReference*.tsx`, `components/chat/shareReference.ts`, `components/chat/shareReferenceTree.ts`,
 `components/chat/ComposerMachine.tsx`, `components/chat/machineChoice*.ts`,
 `workFolderBus.ts`, `components/chat/WorkFolderPicker.tsx`, `components/chat/workFolder*.ts*`, `components/chat/headlineFolder.css`,
 `components/preview/ChromeLoginImport*`, `components/preview/plainHttpNames*.ts`,
@@ -81,6 +81,7 @@ into our own files. No official line is changed or removed. `ember/hooks.json` l
 
 | Official file (under `apps/web/src`)               | Our lines | What they do                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/chat/TimelineUserMessageRow.tsx` | 4 | Offer Share last on the owner’s sent messages, using visible text only. |
 | `components/chat/AssistantSelectionMenu.tsx` | 3 | Accept and render the optional Share action. |
 | `components/chat/AssistantSelectionToolbar.tsx` | 4 | Pass the exact selection and the owning viewport. |
 | `appInit.tsx`                                      | 1         | Loads `interfaceUpdate.ts` at startup, which keeps the interface matched to T3.                                                                                                                                                                                                                                                                                                 |
@@ -117,9 +118,11 @@ must be the Voice row. If official T3 moves things, move the hook so that this s
 
 The composer also carries one replacement at the old clip position. Keep the hidden file input and attachment handlers when updating this line.
 
-The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and eleven
+The **Share** button also adds four lines to `TimelineAssistantRows.tsx` and thirteen
 to `MessagesTimeline.tsx`, both already carried. It never dispatches a message or
-edits a draft. The dialog shows a plain-text preview, then the chosen recipient.
+edits a draft. The last reply action opens a searchable chat tree. Preview shows the exact quote on demand.
+Check the recipient path before confirming. Sent messages share their displayed text as a quotation.
+Attachments and hidden context stay in the source chat. While an answer is streaming, a selection can still be shared even if Read Aloud cannot read it yet.
 Only eligible local Codex and Claude chats can receive a quotation, including T3-managed
 subagents. Provider-native children and remote threads are excluded.
 

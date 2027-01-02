@@ -75,13 +75,13 @@ export function AssistantSelectionMenu({
           {gt`Ask in side chat`}
         </Button>
       ) : null}
-      {shareAction}
       {onRead ? (
         <Button type="button" size="sm" variant="ghost" onClick={onRead}>
           <Volume2Icon aria-hidden="true" />
           {gt`Read from here`}
         </Button>
       ) : null}
+      {shareAction}
     </div>
   );
 }
