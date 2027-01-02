@@ -690,14 +690,27 @@ def refetch(settings, version):
         attempt = os.path.join(requests, key)
         if os.path.exists(attempt) or runs_for(settings, version, head):
             return
+        # A same-version fix is optional. Whatever goes wrong here, keep both waiting builds
+        # and notices intact.
         try:
             os.makedirs(requests, exist_ok=True)
+            # Only the newest request is worth remembering.
+            for name in os.listdir(requests):
+                if name != key:
+                    os.remove(os.path.join(requests, name))
             with open(attempt, "x", encoding="utf-8") as handle:
                 handle.write(f"{version} {head}\n")
+        except OSError:
+            return
+        try:
             dispatch_build(settings, version)
-        except (OSError, Failure):
-            # A same-version fix is optional. Keep both waiting builds and notices intact.
-            pass
+        except Failure:
+            # GitHub refused, as it does while Actions is switched off for the repository.
+            # Forget the attempt, so the next check asks again.
+            try:
+                os.remove(attempt)
+            except OSError:
+                pass
         return
     current = built_from(settings.folder)
     if (built_for(settings.refresh) != version or not newer_than(settings.refresh, settings.folder)

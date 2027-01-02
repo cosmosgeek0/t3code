@@ -325,15 +325,21 @@ class UpdateTest(unittest.TestCase):
         self.hub.head = "another"
         self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
         self.assertEqual(len(self.hub.dispatched), 1)
+        # Only the newest request is remembered.
+        self.hub.head = "one more"
+        self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
+        self.assertEqual(len(self.hub.dispatched), 2)
+        self.assertEqual(len(os.listdir(self.folder + ".requests")), 1)
 
-    def test_check_is_quiet_when_dispatch_is_refused(self):
+    def test_check_is_quiet_when_dispatch_is_refused_and_asks_again_at_the_next_check(self):
         self.hub.add(NEW)
         self.assertEqual(self.run_updater("prepare")[0], 0)
         notice = self.told()
         self.hub.dispatch_answer = 422
         for _ in range(2):
             self.assertEqual(self.run_updater("check", T3_INTERFACE_VERSION=OLD), (0, ""))
-        self.assertEqual(len(self.hub.dispatched), 1)
+            self.assertEqual(os.listdir(self.folder + ".requests"), [])
+        self.assertEqual(len(self.hub.dispatched), 2)
         self.assertEqual(self.told(), notice)
         self.assertEqual((self.version(), self.version(".staged")), (OLD, NEW))
         self.assertIsNone(self.version(".refresh"))
